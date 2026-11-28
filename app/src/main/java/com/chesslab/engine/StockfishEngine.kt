@@ -5,11 +5,12 @@ import android.net.Uri
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import java.io.BufferedReader
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
 
-/** Imports the Android ARM64 Stockfish executable from a .tar.gz, skipping source files. */
+/** Imports the Android ARM64 Stockfish executable from a .tar or .tar.gz archive, skipping source files. */
 class StockfishEngine(private val context: Context) {
     private val engineDir = File(context.filesDir, "stockfish").apply { mkdirs() }
     private val binary = File(engineDir, "stockfish")
@@ -18,12 +19,29 @@ class StockfishEngine(private val context: Context) {
         var found = false
         context.contentResolver.openInputStream(uri).use { raw ->
             requireNotNull(raw) { "Could not open the selected archive." }
-            TarArchiveInputStream(GzipCompressorInputStream(raw)).use { tar ->
+            val buffered = BufferedInputStream(raw)
+            buffered.mark(2)
+            val b1 = buffered.read()
+            val b2 = buffered.read()
+            buffered.reset()
+            val archiveStream = if (b1 == 0x1f && b2 == 0x8b) GzipCompressorInputStream(buffered) else buffered
+            TarArchiveInputStream(archiveStream).use { tar ->
                 var entry = tar.nextTarEntry
                 while (entry != null) {
                     val name = entry.name.replace('\\', '/')
-                    if (!entry.isDirectory && (name.endsWith("/stockfish-android-arm64-universal") || name == "stockfish")) {
-                        binary.outputStream().use { out -> tar.copyTo(out) }
+                    val baseName = name.substringAfterLast('/')
+                    val isLikelyEngine = baseName == "stockfish" ||
+                        baseName == "stockfish-android-arm64-universal" ||
+                        baseName.startsWith("stockfish-android-arm64-universal-")
+                    if (!entry.isDirectory && isLikelyEngine) {
+                        binary.outputStream().use { out ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = tar.read(buffer)
+                                if (count < 0) break
+                                out.write(buffer, 0, count)
+                            }
+                        }
                         found = true
                         break
                     }
