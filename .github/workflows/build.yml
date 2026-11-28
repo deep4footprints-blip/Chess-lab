@@ -1,0 +1,76 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  STOCKFISH_TAG: sf_17.1
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache Stockfish build
+        id: sf-cache
+        uses: actions/cache@v4
+        with:
+          path: build-stockfish/stockfish
+          key: stockfish-${{ env.STOCKFISH_TAG }}-armv8-ndk-v1
+
+      - name: Build Stockfish (arm64, NDK)
+        run: tools/build-stockfish.sh
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Assemble release APK
+        run: gradle --no-daemon :app:assembleRelease
+
+      - name: Verify APK contents
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          ls -la "$APK"
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/libstockfish.so" || { echo "libstockfish.so missing from APK"; exit 1; }
+          cp "$APK" chess-lab.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chess-lab-apk
+          path: chess-lab.apk
+          if-no-files-found: error
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests
+
+      - name: Publish release (direct APK link)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest chess-lab.apk \
+            --title "Chess Lab – latest build" \
+            --notes "Build of ${GITHUB_SHA::7}. Stockfish ${STOCKFISH_TAG} (arm64). Install over the previous build; the signature is stable." \
+            --target "$GITHUB_SHA"
