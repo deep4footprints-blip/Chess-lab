@@ -41,6 +41,8 @@ sealed interface Route {
     data object Engine : Route
     data object Settings : Route
     data class Game(val id: String) : Route
+    data object Analyze : Route
+    data class Report(val id: String, val startPly: Int? = null) : Route
 }
 
 sealed interface ImportUi {
@@ -48,6 +50,12 @@ sealed interface ImportUi {
     data class Running(val message: String) : ImportUi
     data class Done(val summary: String) : ImportUi
     data class Failed(val message: String) : ImportUi
+}
+
+sealed interface LinkUi {
+    data object Idle : LinkUi
+    data class Loading(val message: String) : LinkUi
+    data class Failed(val message: String) : LinkUi
 }
 
 data class TrendPoint(val label: String, val accuracy: Double?, val blunderRate: Double?, val mistakeRate: Double?, val games: Int, val moves: Int)
@@ -67,7 +75,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val c = (app as ChessLabApp).container
     private val cfg = c.coordinator.config
 
-    val route = MutableStateFlow<Route>(Route.Games)
+    val route = MutableStateFlow<Route>(Route.Analyze)
+    val linkUi = MutableStateFlow<LinkUi>(LinkUi.Idle)
     val connected = MutableStateFlow(c.repo.isConnected())
     val username = MutableStateFlow(c.repo.username())
     val connectBusy = MutableStateFlow(false)
@@ -100,7 +109,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { c.engine.validate() }
     }
 
-    fun navigate(r: Route) { route.value = r }
+    /** The bottom-bar tab to return to from a report. */
+    val lastTab = MutableStateFlow<Route>(Route.Analyze)
+
+    fun navigate(r: Route) {
+        if (r !is Route.Game && r !is Route.Report) lastTab.value = r
+        route.value = r
+    }
     fun setFilters(f: GameFilters) { filters.value = f }
 
     fun connect(token: String) {
@@ -153,6 +168,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelImport() { importJob?.cancel() }
 
+    /** "Analyse a game": fetch one game from a link/PGN, start its analysis, open its report. */
+    fun analyzeLink(input: String) {
+        if (linkUi.value is LinkUi.Loading) return
+        val link = app.chesslab.source.GameLinks.parse(input)
+        if (link == null) {
+            linkUi.value = LinkUi.Failed("Paste a Lichess or Chess.com game link, a Lichess game id, or the game's PGN.")
+            return
+        }
+        linkUi.value = LinkUi.Loading(
+            when (link) {
+                is app.chesslab.source.GameLink.Lichess -> "Fetching game from Lichess…"
+                is app.chesslab.source.GameLink.ChessCom -> "Fetching game from Chess.com…"
+                is app.chesslab.source.GameLink.Pgn -> "Reading PGN…"
+            },
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val id = c.repo.importLink(link)
+                AnalysisService.start(getApplication(), listOf(id), exclusive = true)
+                linkUi.value = LinkUi.Idle
+                route.value = Route.Report(id, (link as? app.chesslab.source.GameLink.Lichess)?.ply)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                linkUi.value = LinkUi.Failed(Redactor.redact(e.message ?: e.javaClass.simpleName))
+            }
+        }
+    }
+
+    fun openReport(id: String) {
+        route.value = Route.Report(id)
+    }
+
     fun analyze(ids: List<String>) {
         if (ids.isEmpty()) return
         AnalysisService.start(getApplication(), ids)
@@ -187,7 +235,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun buildInsights(games: List<GameEntity>, moves: List<app.chesslab.data.MoveMetricsEntity>, f: GameFilters): InsightsUi {
         val now = System.currentTimeMillis()
         val movesByGame = moves.groupBy { it.gameId }
-        val analysed = games.filter { it.analysisStatus == "DONE" && it.matches(f, now) && movesByGame.containsKey(it.gameId) }
+        val me = username.value?.lowercase()
+        // Games opened from a link may be other people's games: only the user's own games feed Insights.
+        val analysed = games.filter {
+            it.analysisStatus == "DONE" && it.matches(f, now) && movesByGame.containsKey(it.gameId) &&
+                (me == null || it.white.lowercase() == me || it.black.lowercase() == me)
+        }
         val records = analysed.mapNotNull { g ->
             val score = g.userScore() ?: return@mapNotNull null
             val mine = movesByGame.getValue(g.gameId).filter { it.playerColor == g.userColor }

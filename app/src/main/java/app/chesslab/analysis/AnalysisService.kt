@@ -48,7 +48,13 @@ class AnalysisService : Service() {
                 while (queue.tryReceive().isSuccess) pending.decrementAndGet()
                 current?.cancel()
             }
-            else -> intent?.getStringArrayExtra(EXTRA_GAME_IDS)?.forEach { id ->
+            else -> intent?.getStringArrayExtra(EXTRA_GAME_IDS)?.also {
+                if (intent.getBooleanExtra(EXTRA_EXCLUSIVE, false)) {
+                    // A single game the user is looking at right now: it replaces any batch work.
+                    while (queue.tryReceive().isSuccess) pending.decrementAndGet()
+                    current?.cancel()
+                }
+            }?.forEach { id ->
                 pending.incrementAndGet()
                 queue.trySend(id)
             }
@@ -131,9 +137,11 @@ class AnalysisService : Service() {
         private const val NOTIFICATION_ID = 41
         private const val ACTION_CANCEL = "app.chesslab.CANCEL_ANALYSIS"
         private const val EXTRA_GAME_IDS = "gameIds"
+        private const val EXTRA_EXCLUSIVE = "exclusive"
 
-        fun start(context: Context, gameIds: List<String>) {
-            val i = Intent(context, AnalysisService::class.java).putExtra(EXTRA_GAME_IDS, gameIds.toTypedArray())
+        fun start(context: Context, gameIds: List<String>, exclusive: Boolean = false) {
+            val i = Intent(context, AnalysisService::class.java)
+                .putExtra(EXTRA_GAME_IDS, gameIds.toTypedArray()).putExtra(EXTRA_EXCLUSIVE, exclusive)
             ContextCompat.startForegroundService(context, i)
         }
 

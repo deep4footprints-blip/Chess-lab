@@ -64,15 +64,19 @@ fun EngineScreen(vm: MainViewModel) {
         item {
             Section("Search budget and resources") {
                 Muted("Budget key: ${s.budgetKey()}. Positions are only compared (ΔSharpness) when analysed with the same budget.")
-                Text("Depth ${s.depth}", style = MaterialTheme.typography.titleSmall)
-                Slider(value = s.depth.toFloat(), onValueChange = { vm.updateEngineSettings(s.copy(depth = it.toInt())) }, valueRange = 8f..24f, steps = 15)
+                ChipRow<app.chesslab.data.SpeedPreset?>("Analysis speed", app.chesslab.data.SpeedPreset.values().map { it.label to it }, s.preset()) { p -> if (p != null) vm.updateEngineSettings(s.withPreset(p)) }
+                Muted(s.preset()?.let { "${it.note} · ${it.movetimeMs} ms per position, depth cap ${it.depth}, ${it.multiPv} lines" } ?: "Custom: ${s.movetimeMs} ms per position, depth cap ${s.depth}")
+                Text("Time per position: ${s.movetimeMs} ms", style = MaterialTheme.typography.titleSmall)
+                Slider(value = s.movetimeMs.toFloat(), onValueChange = { vm.updateEngineSettings(s.copy(movetimeMs = (it / 50).toLong() * 50)) }, valueRange = 100f..3000f)
+                Text("Depth cap ${s.depth}", style = MaterialTheme.typography.titleSmall)
+                Slider(value = s.depth.toFloat(), onValueChange = { vm.updateEngineSettings(s.copy(depth = it.toInt())) }, valueRange = 8f..30f, steps = 21)
                 ChipRow("MultiPV (candidate lines; 2+ needed for sharpness)", (1..5).map { "$it" to it }, s.multiPv) { vm.updateEngineSettings(s.copy(multiPv = it)) }
                 ChipRow("Threads (device has $cores cores)", (1..minOf(cores, 8)).map { "$it" to it }, s.threads) { vm.updateEngineSettings(s.copy(threads = it)) }
                 ChipRow("Hash (MB)", listOf(16, 32, 64, 128, 256, 512).map { "$it" to it }, s.hashMb) { vm.updateEngineSettings(s.copy(hashMb = it)) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Re-check mistakes and blunders deeper")
-                        Muted("Repeats flagged positions at depth +${s.recheckExtraDepth} to avoid shallow-search false alarms.")
+                        Muted("Repeats flagged positions with 3× the time and depth +${s.recheckExtraDepth}. More reliable labels, slower.")
                     }
                     Switch(checked = s.recheck, onCheckedChange = { vm.updateEngineSettings(s.copy(recheck = it)) })
                 }

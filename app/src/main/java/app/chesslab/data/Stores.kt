@@ -35,16 +35,31 @@ class TokenStore(private val context: Context) {
     fun clear() { prefs.edit().clear().apply() }
 }
 
+/** Speed presets: a per-position time cap plus a depth cap; whichever is reached first stops the search. */
+enum class SpeedPreset(val label: String, val depth: Int, val movetimeMs: Long, val multiPv: Int, val note: String) {
+    FAST("Fast", 16, 250, 2, "≈ 20–40 s per game"),
+    BALANCED("Balanced", 20, 600, 3, "≈ 1 min per game"),
+    DEEP("Deep", 24, 1500, 3, "≈ 2–4 min per game"),
+}
+
 data class EngineSettings(
+    /** Depth cap. */
     val depth: Int,
     val multiPv: Int,
     val threads: Int,
     val hashMb: Int,
     val recheck: Boolean,
     val recheckExtraDepth: Int = 4,
+    /** Time cap per position in milliseconds. */
+    val movetimeMs: Long = 600,
 ) {
     /** Identifies search budget + options; positions are only compared when this is equal. */
-    fun budgetKey(depthOverride: Int? = null) = "d${depthOverride ?: depth}/mpv$multiPv/t$threads/h$hashMb"
+    fun budgetKey(depthOverride: Int? = null, movetimeOverride: Long? = null) =
+        "d${depthOverride ?: depth}/mt${movetimeOverride ?: movetimeMs}/mpv$multiPv/t$threads/h$hashMb"
+
+    fun preset(): SpeedPreset? = SpeedPreset.values().firstOrNull { it.depth == depth && it.movetimeMs == movetimeMs && it.multiPv == multiPv }
+
+    fun withPreset(p: SpeedPreset) = copy(depth = p.depth, movetimeMs = p.movetimeMs, multiPv = p.multiPv)
 }
 
 object EnginePolicy {
@@ -60,9 +75,10 @@ object EnginePolicy {
             else -> 32
         }
         val cores = Runtime.getRuntime().availableProcessors()
-        var threads = (cores / 2).coerceIn(1, 4)
-        if (isHot(context)) threads = 1
-        return EngineSettings(depth = 16, multiPv = 3, threads = threads, hashMb = hash, recheck = true)
+        // Leave two cores for the UI/system; Stockfish scales well across the rest.
+        var threads = (cores - 2).coerceIn(1, 6)
+        if (isHot(context)) threads = minOf(threads, 2)
+        return EngineSettings(depth = 0, multiPv = 0, threads = threads, hashMb = hash, recheck = false).withPreset(SpeedPreset.BALANCED)
     }
 
     fun thermalStatus(context: Context): Int {
@@ -81,19 +97,25 @@ class SettingsStore(context: Context) {
     private val _engine = MutableStateFlow(load())
     val engine: StateFlow<EngineSettings> = _engine
 
-    private fun load() = EngineSettings(
-        depth = prefs.getInt("depth", defaults.depth),
-        multiPv = prefs.getInt("multiPv", defaults.multiPv),
-        threads = prefs.getInt("threads", defaults.threads),
-        hashMb = prefs.getInt("hashMb", defaults.hashMb),
-        recheck = prefs.getBoolean("recheck", defaults.recheck),
-        recheckExtraDepth = prefs.getInt("recheckExtra", defaults.recheckExtraDepth),
-    )
+    /** Settings from before time-capped search (no "movetimeMs" key) are replaced by the new defaults. */
+    private fun load(): EngineSettings {
+        if (!prefs.contains("movetimeMs")) return defaults
+        return EngineSettings(
+            depth = prefs.getInt("depth", defaults.depth),
+            multiPv = prefs.getInt("multiPv", defaults.multiPv),
+            threads = prefs.getInt("threads", defaults.threads),
+            hashMb = prefs.getInt("hashMb", defaults.hashMb),
+            recheck = prefs.getBoolean("recheck", defaults.recheck),
+            recheckExtraDepth = prefs.getInt("recheckExtra", defaults.recheckExtraDepth),
+            movetimeMs = prefs.getLong("movetimeMs", defaults.movetimeMs),
+        )
+    }
 
     fun update(s: EngineSettings) {
         prefs.edit()
             .putInt("depth", s.depth).putInt("multiPv", s.multiPv).putInt("threads", s.threads)
             .putInt("hashMb", s.hashMb).putBoolean("recheck", s.recheck).putInt("recheckExtra", s.recheckExtraDepth)
+            .putLong("movetimeMs", s.movetimeMs)
             .apply()
         _engine.value = s
     }

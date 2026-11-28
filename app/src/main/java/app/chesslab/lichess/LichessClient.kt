@@ -64,6 +64,38 @@ class LichessClient(
         }
     }
 
+    /**
+     * GET /game/export/{id} as JSON – one game, no token needed for public games. The token, when
+     * present, lets the user fetch their own private games.
+     */
+    suspend fun exportGame(id: String, token: String?): LichessGame = withContext(Dispatchers.IO) {
+        val url = "$baseUrl/game/export/$id".toHttpUrl().newBuilder().apply {
+            for ((k, v) in listOf(
+                "moves" to "true", "pgnInJson" to "true", "tags" to "true", "clocks" to "true",
+                "opening" to "true", "accuracy" to "true", "evals" to "false",
+            )) addQueryParameter(k, v)
+        }.build()
+        val req = Request.Builder().url(url)
+            .header("User-Agent", userAgent)
+            .header("Accept", "application/json")
+            .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
+            .build()
+        try {
+            http.newCall(req).execute().use { resp ->
+                if (resp.code == 404) throw LichessException(LichessErrorKind.NOT_FOUND, "Lichess game $id not found. Check the link (private games need a connected account).")
+                if (!resp.isSuccessful) throw mapStatus(resp.code, resp.header("Retry-After")?.toLongOrNull())
+                val body = resp.body?.string().orEmpty()
+                try {
+                    LichessParser.parse(body) ?: throw IllegalStateException("empty")
+                } catch (e: Exception) {
+                    throw LichessException(LichessErrorKind.PARSE, "Unexpected response for game $id.")
+                }
+            }
+        } catch (e: IOException) {
+            throw LichessException(LichessErrorKind.NETWORK, "Network error: ${e.javaClass.simpleName}. Check your connection and try again.", cause = e)
+        }
+    }
+
     fun gamesUrl(username: String, q: GameQuery): HttpUrl {
         val b = "$baseUrl/api/games/user/$username".toHttpUrl().newBuilder()
         q.max?.let { b.addQueryParameter("max", it.toString()) }

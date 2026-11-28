@@ -96,7 +96,7 @@ fun GamesScreen(vm: MainViewModel) {
         if (games.isEmpty()) {
             item { Muted("No games match. Import games or relax the filters.", Modifier.padding(vertical = 24.dp)) }
         }
-        items(games, key = { it.gameId }) { g -> GameRow(g) { vm.navigate(Route.Game(g.gameId)) } }
+        items(games, key = { it.gameId }) { g -> GameRow(g) { vm.navigate(Route.Report(g.gameId)) } }
         item { Muted("", Modifier.padding(bottom = 24.dp)) }
     }
 

@@ -16,18 +16,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun ChessLabRoot(vm: MainViewModel) {
     val connected by vm.connected.collectAsStateWithLifecycle()
     val route by vm.route.collectAsStateWithLifecycle()
+    val lastTab by vm.lastTab.collectAsStateWithLifecycle()
+    val detail = route is Route.Game || route is Route.Report
 
-    BackHandler(enabled = route is Route.Game) { vm.navigate(Route.Games) }
-
-    if (!connected) {
-        ConnectScreen(vm)
-        return
+    BackHandler(enabled = detail) {
+        when (val r = route) {
+            is Route.Game -> vm.navigate(Route.Report(r.id))
+            else -> vm.navigate(lastTab)
+        }
     }
+
     Scaffold(
         bottomBar = {
-            if (route !is Route.Game) {
+            if (!detail) {
                 NavigationBar {
                     listOf(
+                        Triple(Route.Analyze, "🔍", "Analyse"),
                         Triple(Route.Games, "♞", "Games"),
                         Triple(Route.Insights, "📈", "Insights"),
                         Triple(Route.Engine, "⚙", "Engine"),
@@ -41,11 +45,14 @@ fun ChessLabRoot(vm: MainViewModel) {
     ) { inner ->
         Box(Modifier.padding(inner)) {
             when (val r = route) {
-                Route.Games -> GamesScreen(vm)
-                Route.Insights -> InsightsScreen(vm)
+                Route.Analyze -> AnalyzeScreen(vm)
+                // Bulk import and Insights need a Lichess account; single games do not.
+                Route.Games -> if (connected) GamesScreen(vm) else ConnectScreen(vm)
+                Route.Insights -> if (connected) InsightsScreen(vm) else ConnectScreen(vm)
                 Route.Engine -> EngineScreen(vm)
                 Route.Settings -> SettingsScreen(vm)
-                is Route.Game -> GameScreen(r.id) { vm.navigate(Route.Games) }
+                is Route.Report -> ReportScreen(r.id, r.startPly, onBack = { vm.navigate(lastTab) }, onRaw = { vm.navigate(Route.Game(r.id)) })
+                is Route.Game -> GameScreen(r.id) { vm.navigate(Route.Report(r.id)) }
             }
         }
     }

@@ -30,8 +30,10 @@ data class LichessGame(
     val incrementSec: Int?,
     val pgn: String?,
     val initialFen: String?,
+    /** Where the game came from when it is not a Lichess game (Chess.com URL, pasted PGN). */
+    val sourceUrl: String? = null,
 ) {
-    val url: String get() = "https://lichess.org/$id"
+    val url: String get() = sourceUrl ?: "https://lichess.org/$id"
 
     val result: String
         get() = when {

@@ -99,6 +99,7 @@ class GameViewModel(app: Application, private val gameId: String) : AndroidViewM
     fun select(p: Int, max: Int) { ply.value = p.coerceIn(0, max); if (live.value !is LiveUi.Running) live.value = LiveUi.Idle }
 
     fun analyzeGame() = AnalysisService.start(getApplication(), listOf(gameId))
+    fun analyzeGameNow() = AnalysisService.start(getApplication(), listOf(gameId), exclusive = true)
     fun cancelAnalysis() = AnalysisService.cancel(getApplication())
 
     fun analyzeCurrentPosition(fen: String, forPly: Int) {

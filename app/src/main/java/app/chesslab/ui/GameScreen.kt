@@ -290,7 +290,7 @@ private fun CandidateList(lines: List<Line>) {
 }
 
 @Composable
-private fun GameCharts(u: GameUi, derived: Map<Int, app.chesslab.data.DerivedMetricsEntity>, cur: Int, onPly: (Int) -> Unit) {
+fun GameCharts(u: GameUi, derived: Map<Int, app.chesslab.data.DerivedMetricsEntity>, cur: Int, onPly: (Int) -> Unit) {
     val n = u.plyCount
     val g = u.game
     val eval = ArrayList<Double?>(); val mates = ArrayList<Boolean>()

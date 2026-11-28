@@ -8,6 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.TextStyle
@@ -32,6 +35,29 @@ private fun glyph(c: Char): String = when (c.lowercaseChar()) {
     else -> ""
 } + VS15
 
+/** Square indices use 0 = a8 … 63 = h1. */
+data class BoardArrow(val from: Int, val to: Int, val color: Color)
+data class BoardMark(val square: Int, val color: Color)
+
+private fun DrawScope.arrow(a: Offset, b: Offset, color: Color, sq: Float) {
+    val dx = b.x - a.x; val dy = b.y - a.y
+    val len = kotlin.math.sqrt(dx * dx + dy * dy)
+    if (len < 1f) return
+    val ux = dx / len; val uy = dy / len
+    val head = sq * 0.38f
+    val start = Offset(a.x + ux * sq * 0.18f, a.y + uy * sq * 0.18f)
+    val neck = Offset(b.x - ux * head, b.y - uy * head)
+    drawLine(color, start, neck, strokeWidth = sq * 0.15f, cap = StrokeCap.Round)
+    val px = -uy; val py = ux
+    val path = Path().apply {
+        moveTo(b.x, b.y)
+        lineTo(neck.x + px * head * 0.55f, neck.y + py * head * 0.55f)
+        lineTo(neck.x - px * head * 0.55f, neck.y - py * head * 0.55f)
+        close()
+    }
+    drawPath(path, color)
+}
+
 /** Draws a position from FEN. [bestMoveUci] is drawn as an arrow; [lastMoveUci] is highlighted. */
 @Composable
 fun ChessBoard(
@@ -40,6 +66,9 @@ fun ChessBoard(
     lastMoveUci: String?,
     bestMoveUci: String?,
     modifier: Modifier = Modifier,
+    arrows: List<BoardArrow> = emptyList(),
+    marks: List<BoardMark> = emptyList(),
+    lastMoveColor: Color = Color(0x66F2D544),
 ) {
     val measurer = rememberTextMeasurer()
     val cells = ChessSupport.placement(fen)
@@ -66,7 +95,13 @@ fun ChessBoard(
                 runCatching { drawRect(color, topLeft(ChessSupport.squareIndex(s)), Size(sq, sq)) }
             }
         }
-        highlight(lastMoveUci, Color(0x66F2D544))
+        highlight(lastMoveUci, lastMoveColor)
+        for (m in marks) {
+            if (m.square !in 0..63) continue
+            val tl = topLeft(m.square)
+            drawRect(m.color.copy(alpha = 0.35f), tl, Size(sq, sq))
+            drawRect(m.color, tl + Offset(2f, 2f), Size(sq - 4f, sq - 4f), style = Stroke(width = 4f))
+        }
 
         // Coordinates
         val coordStyle = TextStyle(fontSize = 9.sp, color = Color(0xAA222222))
@@ -92,6 +127,11 @@ fun ChessBoard(
             val layout = measurer.measure(glyph(ch), style)
             val tl = topLeft(idx)
             drawText(layout, topLeft = Offset(tl.x + (sq - layout.size.width) / 2f, tl.y + (sq - layout.size.height) / 2f))
+        }
+
+        for (a in arrows) {
+            if (a.from !in 0..63 || a.to !in 0..63) continue
+            arrow(topLeft(a.from) + Offset(sq / 2, sq / 2), topLeft(a.to) + Offset(sq / 2, sq / 2), a.color, sq)
         }
 
         if (bestMoveUci != null && bestMoveUci.length >= 4) {

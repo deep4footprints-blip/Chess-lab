@@ -97,7 +97,7 @@ class AnalysisCoordinator(
                 coroutineContext.ensureActive()
                 if (p.positionId in alreadyDone) continue
                 coolDownIfNeeded(gameId, done, total)
-                analyzeAndStore(p, s, s.depth, "main", info.name, info.version, info.sha256)
+                analyzeAndStore(p, s, s.depth, s.movetimeMs, "main", info.name, info.version, info.sha256)
                 done++
                 _progress.value = AnalysisProgress(gameId, done, total, "Analysing positions")
                 if (done % 10 == 0) recomputeMetrics(game, positions) // keep UI useful during long jobs
@@ -133,7 +133,7 @@ class AnalysisCoordinator(
     }
 
     private suspend fun analyzeAndStore(
-        p: PositionEntity, s: EngineSettings, depth: Int, purpose: String,
+        p: PositionEntity, s: EngineSettings, depth: Int, movetimeMs: Long, purpose: String,
         engineName: String, engineVersion: String, hash: String?,
     ) {
         val started = System.currentTimeMillis()
@@ -143,13 +143,13 @@ class AnalysisCoordinator(
             storeTerminal(p, terminal, side, engineName, engineVersion)
             return
         }
-        val result = engine.withEngine(s) { e -> e.analyze(p.fen, side, SearchLimit(depth = depth), s.multiPv, timeoutMs = 120_000L + depth * 15_000L) }
+        val result = engine.withEngine(s) { e -> e.analyze(p.fen, side, SearchLimit(depth = depth, movetimeMs = movetimeMs), s.multiPv, timeoutMs = movetimeMs + 30_000L) }
         val runId = db.analysis().insertRun(
             AnalysisRunEntity(
                 positionId = p.positionId, engineName = engineName, engineVersion = engineVersion, binaryHash = hash,
-                optionsJson = engine.optionsJson(s), depthLimit = depth, nodesLimit = null, movetimeMs = null,
+                optionsJson = engine.optionsJson(s), depthLimit = depth, nodesLimit = null, movetimeMs = movetimeMs,
                 multiPv = s.multiPv, startedAtUtc = started, completedAtUtc = System.currentTimeMillis(),
-                status = "COMPLETED", error = null, budgetKey = s.budgetKey(depth), purpose = purpose,
+                status = "COMPLETED", error = null, budgetKey = s.budgetKey(depth, movetimeMs), purpose = purpose,
             ),
         )
         db.analysis().insertCandidates(result.candidates.map { c ->
@@ -186,7 +186,8 @@ class AnalysisCoordinator(
             .filter { it.label == MoveLabel.MISTAKE.name || it.label == MoveLabel.BLUNDER.name }
         if (flagged.isEmpty()) return
         val deepDepth = (s.depth + s.recheckExtraDepth).coerceAtMost(30)
-        val deepKey = s.budgetKey(deepDepth)
+        val deepTime = s.movetimeMs * 3
+        val deepKey = s.budgetKey(deepDepth, deepTime)
         val alreadyDeep = db.analysis().completedRunsForGame(game.gameId).filter { it.budgetKey == deepKey }.map { it.positionId }.toSet()
         val plies = flagged.flatMap { listOf(it.ply - 1, it.ply) }.distinct().sorted()
         var i = 0
@@ -196,7 +197,7 @@ class AnalysisCoordinator(
             _progress.value = AnalysisProgress(game.gameId, i++, plies.size, "Re-checking critical moves deeper")
             if (p.positionId in alreadyDeep) continue
             coolDownIfNeeded(game.gameId, i, plies.size)
-            analyzeAndStore(p, s, deepDepth, "recheck", engineName, engineVersion, hash)
+            analyzeAndStore(p, s, deepDepth, deepTime, "recheck", engineName, engineVersion, hash)
         }
         recomputeMetrics(game, positions)
     }
@@ -284,7 +285,7 @@ class AnalysisCoordinator(
             val info = (st as? app.chesslab.engine.EngineStatus.Ready)?.info
                 ?: return Result.failure(EngineException("NOT_READY", (st as app.chesslab.engine.EngineStatus.Failed).message))
             val side = ChessSupport.sideToMove(fen)
-            val r = engine.tryWithEngine(s) { e -> e.analyze(fen, side, SearchLimit(depth = s.depth), s.multiPv, 180_000) }
+            val r = engine.tryWithEngine(s) { e -> e.analyze(fen, side, SearchLimit(depth = s.depth + 2, movetimeMs = s.movetimeMs * 4), s.multiPv, s.movetimeMs * 4 + 30_000) }
                 ?: return Result.success(null)
             Result.success(
                 LiveAnalysis(
