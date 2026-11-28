@@ -8,6 +8,7 @@ import app.chesslab.data.SettingsStore
 import app.chesslab.data.TokenStore
 import app.chesslab.engine.EngineManager
 import app.chesslab.lichess.LichessClient
+import app.chesslab.lichess.OpeningExplorer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +22,7 @@ class AppContainer(app: Application) {
     val repo = GameRepository(db, lichess, tokens)
     val engine = EngineManager(app)
     val coordinator = AnalysisCoordinator(app, db, engine, settings, repo)
-    val explorer = app.chesslab.lichess.OpeningExplorer(app)
+    val explorer = OpeningExplorer(app)
 }
 
 class ChessLabApp : Application() {
