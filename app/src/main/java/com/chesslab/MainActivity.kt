@@ -2,6 +2,8 @@ package com.chesslab
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,11 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chesslab.data.LichessClient
 import com.chesslab.data.LichessGame
 import com.chesslab.engine.LocalEngine
+import com.chesslab.engine.StockfishEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF111318)
@@ -47,8 +53,18 @@ private fun ChessLabApp() {
     var ply by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("Connect your Lichess account to get started.") }
     var busy by remember { mutableStateOf(false) }
-    var enginePath by remember { mutableStateOf("") }
-    var engineStatus by remember { mutableStateOf("LCZero engine not installed") }
+    val context = LocalContext.current
+    val stockfish = remember(context) { StockfishEngine(context) }
+    var engineStatus by remember { mutableStateOf(if (stockfish.isInstalled()) "Stockfish installed" else "Stockfish archive not imported") }
+    var engineBusy by remember { mutableStateOf(false) }
+    val archivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            engineBusy = true
+            engineStatus = try { withContext(Dispatchers.IO) { stockfish.importArchive(uri) } }
+            catch (e: Exception) { "Import failed: ${e.message ?: "unknown error"}" }
+            finally { engineBusy = false }
+        }
+    }
     var analysis by remember { mutableStateOf("") }
     var tab by remember { mutableIntStateOf(0) }
 
@@ -63,7 +79,7 @@ private fun ChessLabApp() {
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text("CHESS LAB", style = MaterialTheme.typography.titleLarge)
-                        Text("Lichess + local LCZero analysis", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text("Lichess + local Stockfish analysis", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,23 +147,34 @@ private fun ChessLabApp() {
                             scope.launch {
                                 try {
                                     val fen = LocalEngine.positionFen(moves.take(ply))
-                                    analysis = "Position FEN:\\n$fen\\n\\nConfigure LCZero on the Engine tab to run local analysis."
+                                    analysis = "Position FEN:\\n$fen\\n\\nStockfish is available on the Engine tab."
                                 } catch (e: Exception) { analysis = e.message ?: "Could not build position." }
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Prepare current position") }
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val fen = try { LocalEngine.positionFen(moves.take(ply)) } catch (e: Exception) { analysis = e.message ?: "Could not build position."; return@launch }
+                                    analysis = "Stockfish analysing locally…"
+                                    try { analysis = withContext(Dispatchers.IO) { stockfish.analyze(fen, depth = 14, multiPv = 3) } }
+                                    catch (e: Exception) { analysis = "Analysis failed: ${e.message ?: "unknown error"}" }
+                                }
+                            },
+                            enabled = selected != null && !engineBusy && stockfish.isInstalled(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Analyse current position with Stockfish") }
                         if (analysis.isNotBlank()) Text(analysis, color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     else -> {
-                        Text("ON-DEVICE ENGINE", color = Accent, style = MaterialTheme.typography.labelLarge)
-                        Text("LCZero runs locally. The engine binary and network weights must be installed/imported into app storage; they are not bundled in this starter APK.", color = Muted)
+                        Text("STOCKFISH — ON-DEVICE ENGINE", color = Accent, style = MaterialTheme.typography.labelLarge)
+                        Text("Import the Android ARM64 archive. The app extracts only the Stockfish executable and skips the source tree.", color = Muted)
                         Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(enginePath, { enginePath = it }, Modifier.fillMaxWidth(), label = { Text("LCZero executable path") }, singleLine = true)
-                        Text(engineStatus, color = Muted)
-                        Button(onClick = {
-                            engineStatus = if (enginePath.isBlank()) "Import/build an Android ARM64 LCZero binary first." else "Engine path saved for this session. Binary validation is the next integration step."
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Configure local engine") }
+                        Button(onClick = { archivePicker.launch(arrayOf("*/*")) }, enabled = !engineBusy, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (engineBusy) "Importing…" else "Import Stockfish .tar.gz")
+                        }
+                        Text(engineStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(12.dp))
-                        Text("Device target: Android ARM64 (arm64-v8a). Use a compatible LCZero build and neural network file. Analysis stays on-device; no cloud engine is used.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Defaults: 2 threads, 128 MB hash, MultiPV 3, depth 14. Analysis runs locally. Successful execution must still be confirmed on this phone.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

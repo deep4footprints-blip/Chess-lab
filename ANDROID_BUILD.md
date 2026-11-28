@@ -1,32 +1,27 @@
-# Android APK (native Kotlin)
+# Android APK
 
-The primary target is a native Android application. The older Streamlit prototype remains in `app.py` for reference; it is not the Android app.
+Chess Lab is a native Kotlin/Jetpack Compose Android app. The older Streamlit prototype remains in `app.py`.
 
-## Build an APK
+## Build
+GitHub Actions builds a debug APK on pushes to `main`. Open **Actions → Android APK** and download the `chess-lab-debug-apk` artifact from a successful run.
 
-GitHub Actions builds a debug APK on every push to `main`. Open the repository's **Actions → Android APK** workflow and download the `chess-lab-debug-apk` artifact from a successful run.
+## Current scope
+- Native dark-theme Android UI.
+- Lichess token verification and recent-game import.
+- Game list and move navigation.
+- Stockfish Android ARM64 archive import (`.tar.gz`); only the engine executable is extracted.
+- Local UCI analysis with MultiPV output (depth 14, 2 threads, 128 MB hash defaults).
 
-For a local build, use JDK 17 and Android SDK platform 35:
+## Stockfish setup
+On the Engine tab, choose the Stockfish Android ARM64 `.tar.gz` archive. The importer validates the ELF header and AArch64 machine type, then extracts the engine into app-private storage. Use **Test & analyse current position** from the Analysis tab.
 
-```bash
-gradle :app:assembleDebug
-```
+The supplied archive is not committed to this repository or embedded in the APK: it is a ~77 MB compressed distribution and includes source files. Import it on the phone instead.
 
-Output: `app/build/outputs/apk/debug/app-debug.apk`.
+## Device verification still required
+Android 10+ may restrict execution of binaries extracted into writable app storage on some device/OS combinations. The archive is structurally Android ARM64/API 29 compatible, but successful process execution must be confirmed on the physical OnePlus Nord CE 4. If Android blocks execution, the engine will need to be packaged as a native library/JNI integration instead.
 
-## Current Android functionality
-
-- Native dark-theme Android UI (Jetpack Compose).
-- Lichess token verification and recent game import.
-- Game list and move-by-move board display.
-- On-device LCZero UCI process runner scaffold, with import of an Android-compatible engine executable and network file still to be wired into the UI.
-
-## LCZero on Android: important
-
-A Windows/Linux/macOS `lc0` executable cannot run on Android. The engine must be built for Android and the phone's ABI (normally `arm64-v8a`). The network weights are a separate file and may be large; they should be imported/downloaded separately rather than bundled into the APK.
-
-The repository currently does **not** bundle an Android LCZero binary or network weights. The first APK therefore provides the native app and Lichess/game-viewing foundation, not a fully operational local analysis engine yet. Do not treat engine configuration controls as proof that LCZero analysis is already working.
+## Licensing
+Stockfish is GPLv3. The supplied distribution contains the upstream license as `stockfish/Copying.txt`. If redistributing an APK containing Stockfish, include the corresponding source for the exact engine binary and comply with GPLv3. This app imports the user's archive rather than redistributing the binary.
 
 ## Security
-
-The Lichess token is entered at runtime and sent to Lichess over HTTPS. Do not commit tokens. Before a public release, add encrypted token persistence (Android Keystore) or keep it session-only, plus explicit token revocation guidance.
+The Lichess token is entered at runtime and sent to Lichess over HTTPS. Do not commit tokens.
