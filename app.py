@@ -107,7 +107,13 @@ def analyse_position(engine, board: chess.Board, depth: int, multipv: int, conte
         for rank, info in enumerate(infos, start=1):
             score = info.get("score")
             pov = score.pov(chess.WHITE) if score else None
-            wdl = pov.wdl() if pov else None
+            native_wdl = info.get("wdl")
+            if native_wdl is not None:
+                wdl = native_wdl.pov(chess.WHITE)
+                wdl_source = "Engine-reported WDL"
+            else:
+                wdl = pov.wdl(model="sf") if pov else None
+                wdl_source = "Stockfish-model estimate from score" if pov else "Unavailable"
             rows.append({
                 "Contempt": contempt if contempt_name else None,
                 "Line": rank,
@@ -119,6 +125,7 @@ def analyse_position(engine, board: chess.Board, depth: int, multipv: int, conte
                 "D": wdl.draws if wdl else None,
                 "L": wdl.losses if wdl else None,
                 "Expected score": wdl_expected(wdl),
+                "WDL source": wdl_source,
                 "Depth": info.get("depth")
             })
     return rows, bool(contempt_name)
