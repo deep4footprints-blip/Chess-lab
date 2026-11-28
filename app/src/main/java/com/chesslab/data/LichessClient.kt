@@ -22,10 +22,14 @@ class LichessClient {
     private fun get(url: String, token: String, accept: String = "application/json"): String {
         val request = Request.Builder().url(url)
             .header("Authorization", "Bearer $token")
+            .header("User-Agent", "ChessLab Android app")
             .header("Accept", accept).build()
         http.newCall(request).execute().use { response ->
             if (response.code == 429) error("Lichess rate limit reached. Wait at least 60 seconds and retry.")
-            if (!response.isSuccessful) error("Lichess returned HTTP ${response.code}: ${response.message}")
+            if (!response.isSuccessful) {
+                val detail = response.body?.string()?.take(300)?.replace(Regex("\\s+"), " ").orEmpty()
+                error("Lichess returned HTTP ${response.code}: ${response.message}. ${detail}")
+            }
             return response.body?.string() ?: ""
         }
     }
