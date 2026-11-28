@@ -127,11 +127,11 @@ fun CompareBar(title: String, white: Int, black: Int, note: String? = null) {
  * axis is White's share. Coloured dots mark inaccuracies/mistakes/blunders. Tap or drag to jump.
  */
 @Composable
-fun WinChart(es: List<Double?>, markers: Map<Int, Color>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun WinChart(es: List<Double?>, markers: Map<Int, Pair<Color, Boolean>>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 120.dp) {
     val n = es.size
     val selColor = MaterialTheme.colorScheme.primary
     Canvas(
-        modifier.fillMaxWidth().height(120.dp)
+        modifier.fillMaxWidth().height(height)
             .background(BlackSide, RoundedCornerShape(8.dp))
             .pointerInput(n) { detectTapGestures { o -> if (n > 1) onSelect(Math.round(o.x / size.width * (n - 1)).coerceIn(0, n - 1)) } }
             .pointerInput(n) {
@@ -153,10 +153,11 @@ fun WinChart(es: List<Double?>, markers: Map<Int, Color>, selected: Int, onSelec
         }
         drawPath(path, WhiteSide.copy(alpha = 0.92f))
         drawLine(Color(0xFF7FB0FF).copy(alpha = 0.6f), Offset(0f, h / 2), Offset(w, h / 2), strokeWidth = 1.5f)
-        for ((i, c) in markers) {
+        for ((i, spec) in markers) {
             if (i !in 0 until n) continue
-            drawCircle(c, radius = 5.dp.toPx(), center = Offset(x(i), y(vals[i])))
-            drawCircle(Color.Black, radius = 5.dp.toPx(), center = Offset(x(i), y(vals[i])), style = Stroke(1.5f))
+            val rad = (if (spec.second) 5.0 else 2.5).dp.toPx()
+            drawCircle(spec.first, radius = rad, center = Offset(x(i), y(vals[i])))
+            if (spec.second) drawCircle(Color.Black, radius = rad, center = Offset(x(i), y(vals[i])), style = Stroke(1.5f))
         }
         if (selected in 0 until n) drawLine(selColor, Offset(x(selected), 0f), Offset(x(selected), h), strokeWidth = 3f)
     }

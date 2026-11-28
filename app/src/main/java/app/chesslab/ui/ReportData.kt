@@ -54,6 +54,7 @@ fun buildFacts(u: GameUi, derived: Map<Int, DerivedMetricsEntity>): List<MoveFac
             clockAfterCs = pos.clockAfterCs,
             timeTrouble = m?.timeTrouble ?: false,
             prevUci = pre.uci,
+            second = u.candsByPly[ply - 1]?.getOrNull(1)?.toLine(),
         )
     }
     return out
