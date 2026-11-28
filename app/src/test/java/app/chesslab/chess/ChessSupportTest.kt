@@ -30,7 +30,7 @@ class ChessSupportTest {
     }
 
     @Test fun castlingBothSidesAndZeroNotation() {
-        val fen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
+        val fen = "4k3/8/8/8/8/8/4K3/R6R w - - 0 1"
         val r = san(fen, "O-O", "O-O-O")
         assertNull(r.error)
         assertEquals(listOf("e1g1", "e8c8"), r.plies.map { it.uci })
@@ -39,7 +39,7 @@ class ChessSupportTest {
     }
 
     @Test fun disambiguatesByFile() {
-        val fen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
+        val fen = "4k3/8/8/8/8/8/4K3/R6R w - - 0 1"
         val a = san(fen, "Rad1")
         assertNull(a.error)
         assertEquals("a1d1", a.plies[0].uci)
