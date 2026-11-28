@@ -17,7 +17,7 @@ object LocalEngine {
             val legal = board.legalMoves().firstOrNull { it.toString() == sanOrUci }
             if (legal != null) board.doMove(legal) else {
                 val parsed = board.legalMoves().firstOrNull { candidate ->
-                    runCatching { board.doMove(candidate); val ok = board.undoMove(); ok && candidate.toString() == sanOrUci }.getOrDefault(false)
+                    runCatching { board.doMove(candidate); board.undoMove(); candidate.toString() == sanOrUci }.getOrDefault(false)
                 }
                 if (parsed != null) board.doMove(parsed) else error("Could not replay move: $sanOrUci")
             }
