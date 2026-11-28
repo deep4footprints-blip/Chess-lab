@@ -77,9 +77,9 @@ class InsightTest {
             topTwoGap = 0.1, playedRank = null, moveTimeCs = 150, clockAfterCs = 50000, timeTrouble = false, prevUci = "d1h5",
         )
         val c = Commentary.comment(f)
-        assertEquals("Allows mate in 1", c.headline)
+        assertEquals("Overlooks a mating attack", c.headline)
         assertEquals("??", c.symbol)
-        assertTrue(c.body.any { it.contains("Better was g6") })
+        assertTrue(c.body.toString(), c.body.any { it.contains("Correct was g6") })
         assertTrue(c.body.any { it.contains("4. Qxf7#") })
         assertTrue(c.arrows.any { it.kind == ArrowKind.BEST })
         assertFalse(c.picture.isEmpty())
@@ -99,7 +99,7 @@ class InsightTest {
             0.0, null, null, null, false, null,
         )
         val c = Commentary.comment(f)
-        assertTrue(c.headline, c.headline.contains("loses the queen"))
+        assertTrue(c.headline, c.headline.contains("Drops the queen"))
         assertTrue(c.marks.any { it.square == Pos.index("d5") })
     }
 }

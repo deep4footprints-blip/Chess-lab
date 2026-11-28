@@ -21,6 +21,7 @@ class AppContainer(app: Application) {
     val repo = GameRepository(db, lichess, tokens)
     val engine = EngineManager(app)
     val coordinator = AnalysisCoordinator(app, db, engine, settings, repo)
+    val explorer = app.chesslab.lichess.OpeningExplorer(app)
 }
 
 class ChessLabApp : Application() {

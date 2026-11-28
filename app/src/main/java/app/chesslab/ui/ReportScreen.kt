@@ -99,6 +99,8 @@ fun ReportScreen(id: String, startPly: Int?, onBack: () -> Unit, onRaw: () -> Un
     val progress by vm.progress.collectAsStateWithLifecycle()
     val engine by vm.engineStatus.collectAsStateWithLifecycle()
     val loadError by vm.loadError.collectAsStateWithLifecycle()
+    val book by vm.book.collectAsStateWithLifecycle()
+    val bookNote by vm.bookNote.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
 
     var tab by remember { mutableIntStateOf(0) }
@@ -108,11 +110,11 @@ fun ReportScreen(id: String, startPly: Int?, onBack: () -> Unit, onRaw: () -> Un
     var sizeIdx by rememberSaveable { mutableIntStateOf(1) }
 
     val u = ui
-    val state by produceState<ReportState>(ReportState.Loading, u?.analysedPositions, u?.moveByPly?.size, derived.size, u?.plyCount) {
+    val state by produceState<ReportState>(ReportState.Loading, u?.analysedPositions, u?.moveByPly?.size, derived.size, u?.plyCount, book.size) {
         val uu = u ?: return@produceState
         value = withContext(Dispatchers.Default) {
             try {
-                val facts = buildFacts(uu, derived)
+                val facts = buildFacts(uu, derived, book)
                 ReportState.Ready(facts, Story.build(uu.game.toMeta(), facts, uu.plyCount))
             } catch (e: Exception) {
                 ReportState.Failed("Could not build the report: ${e.javaClass.simpleName}: ${e.message}")
@@ -193,7 +195,8 @@ fun ReportScreen(id: String, startPly: Int?, onBack: () -> Unit, onRaw: () -> Un
                     item {
                         if (cur == 0) {
                             Section("Start") {
-                                Muted("Tap the right side of the board (or ▶) to step forward, the left side to step back. Each move gets a verdict, what it does, why it's right or wrong, and the strategic picture.")
+                                Muted("Tap the right side of the board (or ▶) to step forward, the left side to step back. Key moments get a full note; routine moves a single line.")
+                                bookNote?.let { Muted(it) }
                                 ready?.report?.story?.overview?.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                             }
                         } else if (comment != null && facts != null) {
@@ -412,40 +415,48 @@ private fun Bullet(text: String) {
 
 @Composable
 private fun MoveCard(c: MoveComment, f: MoveFacts, onPreview: (String, String, List<String>, List<String>) -> Unit) {
-    Section(f.label?.display ?: "Move") {
+    Section(if (c.isKey) "Key moment" else "Move") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SymbolBadge(c.symbol, c.tone)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text("${Commentary.moveNo(f.ply)}${f.san}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(c.headline, style = MaterialTheme.typography.titleSmall, color = toneColor(c.tone))
             }
-            f.accuracy?.let { Text(String.format(Locale.US, "%.0f", it), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        WinShift(f.mover == Side.WHITE, c.moverWinBefore, c.moverWinAfter)
-        SubHeading("What it does")
-        Para(c.whatItDoes)
-        if (c.why.isNotEmpty()) {
-            SubHeading(if (c.tone == app.chesslab.insight.Tone.BAD || c.tone == app.chesslab.insight.Tone.TERRIBLE || c.tone == app.chesslab.insight.Tone.DUBIOUS) "Why it's wrong" else "Why it works")
-            c.why.forEach { Para(it) }
-        }
+        Spacer(Modifier.height(6.dp))
+        c.annotation.forEach { Para(it) }
+        c.principle?.let { PrincipleBox(it) }
         if (c.opponent.isNotEmpty()) {
-            SubHeading("The opponent's idea", THREAT_RED)
+            SubHeading("Their idea", THREAT_RED)
             c.opponent.forEach { Para(it) }
         }
-        c.notes.forEach { Muted(it) }
-        if (c.motifs.isNotEmpty()) {
+        c.context?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 4.dp)) }
+        if (c.motifs.isNotEmpty() && c.isKey) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 c.motifs.forEach { Chip(it.label, MaterialTheme.colorScheme.secondary) }
             }
         }
-        SubHeading("Lines – tap to play them on the board")
-        if (c.bestLine != null && c.bestLineUci.isNotEmpty()) {
-            LineRow("Best", c.bestLine, BEST_GREEN) { onPreview("Best line", f.fenBefore, c.bestLineUci, sanOnly(c.bestLine)) }
+        if ((c.bestLine != null && c.bestLineUci.isNotEmpty()) || (c.replyLine != null && c.replyLineUci.isNotEmpty())) {
+            SubHeading("Lines – tap to play them on the board")
+            if (c.bestLine != null && c.bestLineUci.isNotEmpty()) {
+                LineRow("Best", c.bestLine, BEST_GREEN) { onPreview("Best line", f.fenBefore, c.bestLineUci, sanOnly(c.bestLine)) }
+            }
+            if (c.replyLine != null && c.replyLineUci.isNotEmpty()) {
+                LineRow("Reply", c.replyLine, THREAT_RED) { onPreview("Their best reply", f.fenAfter, c.replyLineUci, sanOnly(c.replyLine)) }
+            }
         }
-        if (c.replyLine != null && c.replyLineUci.isNotEmpty()) {
-            LineRow("Reply", c.replyLine, THREAT_RED) { onPreview("Their best reply", f.fenAfter, c.replyLineUci, sanOnly(c.replyLine)) }
-        }
-        Muted("Board: green arrow = best move, red arrow = opponent's best reply, square colour = verdict.")
+        c.engineNote?.let { Muted(it) }
+    }
+}
+
+@Composable
+private fun PrincipleBox(text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(10.dp),
+    ) {
+        Text("♟", color = MaterialTheme.colorScheme.secondary, modifier = Modifier.width(22.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
     }
 }
 
@@ -463,6 +474,10 @@ private fun LineRow(label: String, line: String, color: Color, onPlay: () -> Uni
 @Composable
 private fun StrategyCard(c: MoveComment) {
     Section("Strategic picture") {
+        c.structureName?.let { name ->
+            Text(name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+            c.structureSummary?.let { Para(it) }
+        }
         c.picture.forEach { Para(it) }
         if (c.structure.isNotEmpty()) {
             SubHeading("Pawn structure & weak squares")

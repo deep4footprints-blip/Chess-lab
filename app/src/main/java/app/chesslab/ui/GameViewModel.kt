@@ -63,10 +63,20 @@ class GameViewModel(app: Application, private val gameId: String) : AndroidViewM
     val progress = c.coordinator.progress
     val engineStatus = c.engine.status
 
+    /** Master-database info per move ply (only for games from the standard start position). */
+    val book = MutableStateFlow<Map<Int, app.chesslab.insight.BookInfo>>(emptyMap())
+    val bookNote = MutableStateFlow<String?>(null)
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val g = c.db.games().get(gameId) ?: return@launch
-            try { c.repo.ensurePositions(g) } catch (e: Exception) { loadError.value = e.message }
+            val positions = try { c.repo.ensurePositions(g) } catch (e: Exception) { loadError.value = e.message; return@launch }
+            if (g.initialFen == null) {
+                val moves = positions.drop(1).mapNotNull { it.uci }
+                val r = c.explorer.lookup(g.gameId, moves, c.tokens.token())
+                book.value = r.byPly
+                bookNote.value = r.note
+            }
         }
     }
 

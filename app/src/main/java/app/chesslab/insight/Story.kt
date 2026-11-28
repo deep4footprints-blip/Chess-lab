@@ -60,8 +60,23 @@ object Story {
     private fun moveRef(ply: Int, san: String) = "${Commentary.moveNo(ply)}$san"
 
     fun build(meta: GameMeta, facts: List<MoveFacts>, totalMoves: Int): GameReport {
+        // Annotate in order, carrying game context (theory, structure, piece moves) forward.
         // One odd position must never take the whole report down.
-        val comments = facts.mapNotNull { f -> runCatching { f.ply to Commentary.comment(f) }.getOrNull() }.toMap()
+        val comments = LinkedHashMap<Int, MoveComment>()
+        var ctx = AnnotationContext()
+        for (f in facts) {
+            runCatching { Commentary.comment(f, ctx) }.getOrNull()?.let { c ->
+                comments[f.ply] = c
+                val out = f.book != null && !f.book.inBook && ctx.outOfBookPly == null
+                ctx = ctx.copy(
+                    outOfBookPly = if (out) f.ply else ctx.outOfBookPly,
+                    previousStructure = c.structureName ?: ctx.previousStructure,
+                    movedSquares = ctx.movedSquares + runCatching { Pos.index(f.uci.substring(2, 4)) }.getOrDefault(-1),
+                    usedPrinciples = ctx.usedPrinciples + listOfNotNull(c.principleId),
+                    lastOpeningName = f.book?.openingName ?: ctx.lastOpeningName,
+                )
+            }
+        }
         val analysed = facts.filter { it.label != null }
         val white = summary(Color.WHITE, meta, analysed, facts)
         val black = summary(Color.BLACK, meta, analysed, facts)
@@ -100,7 +115,7 @@ object Story {
             }
         }
         tps.maxByOrNull { it.swing }?.let { d ->
-            overview += "The decisive moment: ${moveRef(d.ply, d.san)} by ${who(d.mover, meta)} – ${d.headline.replaceFirstChar { it.lowercase() }} (cost ${pct(d.swing)} of a point)."
+            overview += "The decisive moment: ${moveRef(d.ply, d.san)} by ${who(d.mover, meta)} – ${d.headline.replaceFirstChar { it.lowercase() }}."
         }
 
         val phases = GamePhase.values().mapNotNull { ph ->
@@ -117,8 +132,8 @@ object Story {
                 sb.append(
                     when {
                         kotlin.math.abs(shift) < 0.06 -> "Neither side gained much; at the end of this phase ${Commentary.evalWords(endEs)}."
-                        shift > 0 -> "White gained ground (${pct(startEs)} → ${pct(endEs)}); ${Commentary.evalWords(endEs)}."
-                        else -> "Black gained ground (White's chances ${pct(startEs)} → ${pct(endEs)}); ${Commentary.evalWords(endEs)}."
+                        shift > 0 -> "White gained ground; by the end of this phase ${Commentary.evalWords(endEs)}."
+                        else -> "Black gained ground; by the end of this phase ${Commentary.evalWords(endEs)}."
                     },
                 )
             }
@@ -196,7 +211,7 @@ object Story {
 
         val hanging = errors.filter { e -> comments[e.ply]?.motifs?.let { Motif.HANGING in it || Motif.LOSES_MATERIAL in it } == true }
         if (hanging.isNotEmpty()) out += "Blunder-check: ${refs(hanging)} left material to be won. Before every move ask: \"What does my opponent attack after this move?\""
-        val mates = errors.filter { e -> comments[e.ply]?.headline?.startsWith("Allows mate") == true }
+        val mates = errors.filter { e -> comments[e.ply]?.headline?.startsWith("Overlooks a mating") == true }
         if (mates.isNotEmpty()) out += "King safety: ${refs(mates)} allowed a forced mate. When the opponent has pieces near your king, look at every check they have first."
         val missed = analysed.filter { it.mover == c && (it.lossEs ?: 0.0) >= 0.04 }.filter { e ->
             comments[e.ply]?.headline?.startsWith("Misses") == true
@@ -207,8 +222,8 @@ object Story {
         val opening = analysed.filter { it.mover == c && it.phase == GamePhase.OPENING && (it.lossEs ?: 0.0) >= 0.04 }
         if (opening.isNotEmpty()) out += "Opening: ${refs(opening)} gave away the opening advantage – worth reviewing this line${meta.opening?.let { " ($it)" } ?: ""}."
         val won = (meta.result == "1-0" && c == Color.WHITE) || (meta.result == "0-1" && c == Color.BLACK)
-        if ((s.peakWin ?: 0.0) >= 0.85 && !won) out += "Conversion: $name reached a winning position (${pct(s.peakWin ?: 0.0)}) but did not win. When ahead, simplify, trade pieces and remove the opponent's counterplay."
-        if (s.bestStreak >= 8 && s.bestStreakFromPly != null) out += "Strength: ${s.bestStreak} accurate moves in a row from ${Commentary.moveNo(s.bestStreakFromPly)} – solid, consistent play."
+        if ((s.peakWin ?: 0.0) >= 0.85 && !won && meta.result != "*") out += "Conversion: $name reached a winning position but did not win. When ahead, simplify, trade pieces and remove the opponent's counterplay."
+        if (s.bestStreak >= 8 && s.bestStreakFromPly != null) out += "Strength: ${s.bestStreak} accurate moves in a row from move ${(s.bestStreakFromPly + 1) / 2} – solid, consistent play."
         if ((s.accuracy ?: 0.0) >= 90 && errors.isEmpty()) out += "Strength: very accurate overall – no mistakes or blunders."
         if (out.isEmpty() && analysed.any { it.mover == c }) out += "No recurring problem stood out for $name in this game."
         return out

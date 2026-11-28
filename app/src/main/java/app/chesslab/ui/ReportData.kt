@@ -26,7 +26,7 @@ fun GameEntity.toMeta() = GameMeta(
 )
 
 /** Assembles the commentary inputs for every ply from stored positions, engine lines and metrics. */
-fun buildFacts(u: GameUi, derived: Map<Int, DerivedMetricsEntity>): List<MoveFacts> {
+fun buildFacts(u: GameUi, derived: Map<Int, DerivedMetricsEntity>, book: Map<Int, app.chesslab.insight.BookInfo> = emptyMap()): List<MoveFacts> {
     val out = ArrayList<MoveFacts>(u.plyCount)
     for (ply in 1..u.plyCount) {
         val pos = u.positions[ply]
@@ -55,6 +55,7 @@ fun buildFacts(u: GameUi, derived: Map<Int, DerivedMetricsEntity>): List<MoveFac
             timeTrouble = m?.timeTrouble ?: false,
             prevUci = pre.uci,
             second = u.candsByPly[ply - 1]?.getOrNull(1)?.toLine(),
+            book = book[ply],
         )
     }
     return out

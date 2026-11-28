@@ -65,7 +65,8 @@ object Strategy {
             }
         }
         val iqp = me.isolated.firstOrNull { Pos.file(it) == 3 }
-        if (iqp != null && !endgame) out += "$name has an isolated queen's pawn on ${sq(iqp)}: it gives open lines and active pieces now, but it can't be defended by pawns and becomes a target as pieces get traded."
+        if (iqp != null) out += if (f.queensOn && !endgame) "$name has an isolated queen's pawn on ${sq(iqp)}: it gives open lines and active pieces now, but it can't be defended by pawns and becomes a target as pieces get traded."
+            else "$name's isolated d-pawn on ${sq(iqp)} is a real weakness now that pieces have been traded – it can only be defended by pieces."
         me.isolated.filter { it != iqp }.take(2).forEach { out += "$name's pawn on ${sq(it)} is isolated – no neighbouring pawn can ever defend it, so pieces must do the job." }
         if (me.doubled > 0) {
             val f2 = (0..7).firstOrNull { file -> pawns(p, c).count { Pos.file(it) == file } >= 2 }
@@ -231,12 +232,12 @@ object Strategy {
         val fa = Features.of(a); val fb = Features.of(b)
         val r = ArrayList<Pair<Double, String>>()
         val mat = bal(a, m) - bal(b, m)
-        if (mat >= 1) r += 10.0 * mat to "it comes out ${Commentary.materialWords(mat)} better in material"
+        if (mat >= 1) r += 10.0 * mat to "${who(m)} keeps ${Commentary.materialWords(mat)} more on the board"
         val passA = fa.of(m).passed.map { Pos.file(it) }.toSet(); val passB = fb.of(m).passed.map { Pos.file(it) }.toSet()
-        (passA - passB).firstOrNull()?.let { r += 7.0 to "it gives ${who(m)} a passed pawn on the ${fileName(it)}-file" }
+        (passA - passB).firstOrNull()?.let { r += 7.0 to "${who(m)} gets a passed pawn on the ${fileName(it)}-file" }
         val oppAdvA = fa.of(o).passed.maxOfOrNull { rr(it, o) } ?: 0
         val oppAdvB = fb.of(o).passed.maxOfOrNull { rr(it, o) } ?: 0
-        if (oppAdvB - oppAdvA >= 1 && oppAdvB >= 4) r += 6.0 + oppAdvB to "it keeps ${who(o)}'s passed pawn under control"
+        if (oppAdvB - oppAdvA >= 1 && oppAdvB >= 4) r += 6.0 + oppAdvB to "${who(o)}'s passed pawn stays under control"
         val queens = fa.queensOn || fb.queensOn
         if (queens) {
             val ks = fa.of(m).kingSafety - fb.of(m).kingSafety
@@ -245,16 +246,16 @@ object Strategy {
             if (ko >= 15) r += ko / 4.0 to "${who(o)}'s king ends up more exposed"
         }
         val mobM = fa.of(m).mobility - fb.of(m).mobility
-        if (mobM >= 4 && mobM >= fb.of(m).mobility * 0.2) r += mobM / 2.0 to "${who(m)}'s pieces become more active (${fa.of(m).mobility} vs ${fb.of(m).mobility} available moves)"
+        if (mobM >= 4 && mobM >= fb.of(m).mobility * 0.2) r += mobM / 2.0 to "${who(m)}'s pieces get more room to work"
         val mobO = fb.of(o).mobility - fa.of(o).mobility
-        if (mobO >= 4 && mobO >= fb.of(o).mobility * 0.2) r += mobO / 2.5 to "${who(o)}'s pieces get less room"
+        if (mobO >= 4 && mobO >= fb.of(o).mobility * 0.2) r += mobO / 2.5 to "${who(o)}'s pieces are pushed into passivity"
         val wo = weaknessCount(a, o, fa.of(o)) - weaknessCount(b, o, fb.of(o))
         if (wo >= 1) {
             val newWeak = (fa.of(o).isolated + backward(a, o)).firstOrNull { it !in fb.of(o).isolated }
-            r += 4.0 * wo to "it leaves ${who(o)} with ${newWeak?.let { "a weak pawn on ${sq(it)}" } ?: "weaker pawns"}"
+            r += 4.0 * wo to "${who(o)} is left with ${newWeak?.let { "a weak pawn on ${sq(it)}" } ?: "weaker pawns"}"
         }
         val wm = weaknessCount(b, m, fb.of(m)) - weaknessCount(a, m, fa.of(m))
-        if (wm >= 1) r += 3.0 * wm to "it avoids weakening ${who(m)}'s own pawns"
+        if (wm >= 1) r += 3.0 * wm to "${who(m)}'s pawn structure stays healthier"
         val endgame = !fa.queensOn && fa.of(m).minors + fa.of(m).rooks + fa.of(o).minors + fa.of(o).rooks <= 4
         if (endgame && kingCentreDist(b, m) - kingCentreDist(a, m) >= 1) r += 3.0 to "${who(m)}'s king gets more active"
         if (queens.not() && endgame && kingCentreDist(a, o) - kingCentreDist(b, o) >= 1) r += 2.5 to "${who(o)}'s king is kept away from the centre"
