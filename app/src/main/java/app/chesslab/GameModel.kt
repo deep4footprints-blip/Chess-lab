@@ -123,7 +123,7 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
             val r = withContext(Dispatchers.IO) { lab.store.review(game) }
                 ?: Reviewer(lab.stockfish).review(game) { progress.value = it }?.also { withContext(Dispatchers.IO) { lab.store.keep(game, it) } }
             progress.value = if (r == null) -1f else 1f; review.value = r
-            if (r != null) stops.value = withContext(Dispatchers.Default) { Studies.stops(game, r.scores) }
+            if (r != null) stops.value = withContext(Dispatchers.Default) { Studies.stops(game, r.scores, lab.stockfish) }
             android.util.Log.i("chesslab", "review of ${game.moves.size} moves in ${(System.nanoTime() - t) / 1_000_000} ms")
             // The comparison needs the grandmaster network; wait until it has read the game.
             tracks.first { (it[Who.MASTERS]?.size ?: 0) >= open.size }

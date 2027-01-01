@@ -46,8 +46,11 @@ data class Insight(
     val best: Map<Boolean, Rated>, val worst: Map<Boolean, Rated>, /** Every piece that could fairly be called the worst. */ val lazy: Map<Boolean, Set<Int>>,
     val trades: List<String>, val plans: Map<Boolean, List<Plan>>, val now: String,
     /** Plans that sound reasonable but that strong play does not follow here, for the questions. */
-    val foils: Map<Boolean, List<String>>,
+    val foils: List<Foil>,
 )
+
+/** A tempting wrong answer, for an attack or for a defence, and what is wrong with it. */
+data class Foil(val white: Boolean, val attack: Boolean, val name: String, val why: String)
 
 /** Reads a position the way a strong player explains one. */
 class Reader(private val engine: Engine, private val values: Values, private val masters: Masters, private val ms: Int = 900) {
@@ -67,18 +70,21 @@ class Reader(private val engine: Engine, private val values: Values, private val
         val tracks = top.mapIndexed { i, l -> Track("Stockfish", if (i == 0) 1.0 else if (abs(l.score.value - top[0].score.value) < .4) .6 else .2, p, l.moves.take(14)) } + human
 
         // ---- plans
-        val ideas = known?.ideas.orEmpty() + Plans.of(a, true, known) + Plans.of(a, false, known)
+        // A known structure brings its plans along even when the piece they need has been traded
+        fun able(x: Idea) = "knight" !in x.name.lowercase() || a.camp(x.white).knights.isNotEmpty() || !x.attack && a.camp(!x.white).knights.isNotEmpty()
+        val ideas = known?.ideas.orEmpty().filter { able(it) } + Plans.of(a, true, known) + Plans.of(a, false, known)
+        val classic = known?.ideas.orEmpty().map { it.key }.toSet()
         val scored = ideas.map { rate(it, tracks) }; val chosen = HashMap<Boolean, List<Scored>>()
         for (w in listOf(true, false)) {
-            val atk = pick(scored.filter { it.idea.white == w && it.idea.attack }, 2)
+            val atk = pick(scored.filter { it.idea.white == w && it.idea.attack }, 2, classic)
             chosen[w] = atk
         }
         for (w in listOf(true, false)) {
             val foe = chosen.getValue(!w).filter { it.idea.attack }; val main = foe.firstOrNull()?.idea
             val pool = scored.filter { it.idea.white == w && !it.idea.attack }.toMutableList()
-            val lever = foe.firstOrNull { it.idea.lever != null && p[it.idea.lever] == 0 }?.idea
+            val lever = foe.firstOrNull { it.idea.lever != null && p[it.idea.lever] == 0 && top[0].moves[0].to != it.idea.lever }?.idea
             if (lever != null && file(lever.lever!!) in 1..6) pool += rate(Plans.prevent(a, w, lever.lever, lever), tracks)
-            val def = pick(pool.map { s -> Scored(s.idea, s.support, s.track, s.last, s.rank * when { main != null && main.key in s.idea.answers -> 1.35; foe.any { it.idea.key in s.idea.answers } -> 1.15; else -> .8 }, s.done) }, 2)
+            val def = pick(pool.map { s -> Scored(s.idea, s.support, s.track, s.last, s.rank * when { main != null && main.key in s.idea.answers -> 1.35; foe.any { it.idea.key in s.idea.answers } -> 1.15; else -> .8 }, s.done) }, 2, classic)
             chosen[w] = chosen.getValue(w) + def
         }
         val plans = chosen.mapValues { (_, l) -> l.map { plan(it, p, top[0], threat) } }
@@ -109,7 +115,7 @@ class Reader(private val engine: Engine, private val values: Values, private val
         }
         return Insight(level, fair, HEAD.getValue(level), verdict(a, level, felt, now.odds, s, assets, tactic != null, a.oppositeCastling || known?.name == "King’s Indian chain"), now.odds, s, tactic,
             if (a.endgame) ending(a) else Note(known?.name ?: "No standard structure", known?.meaning ?: shape(a), known?.squares.orEmpty()), centre(a), assets, weak, best, worst, lazy,
-            trades(a, now.odds, rate), plans, next(p, top, now, scored), mapOf(true to foils(a, true, tracks, best[true]?.sq), false to foils(a, false, tracks, best[false]?.sq)))
+            trades(a, now.odds, rate), plans, next(p, top, now, scored), foils(a, tracks, best, scored, top[0], threat).filter { f -> plans.getValue(f.white).none { it.name == f.name } })
     }
 
     /** Lets the grandmaster network play on from its three likeliest moves. */
@@ -143,10 +149,11 @@ class Reader(private val engine: Engine, private val values: Values, private val
     }
 
     /** The best plans that are not two names for the same moves. */
-    private fun pick(x: List<Scored>, n: Int): List<Scored> {
+    private fun pick(x: List<Scored>, n: Int, classic: Set<String>): List<Scored> {
         val out = ArrayList<Scored>()
         for (s in x.sortedByDescending { it.rank }) {
             if (out.size == n) break
+            if (s.track == null && s.idea.key !in classic) continue // a plan nobody follows, and not a classic either
             if (s.rank < .3 || out.isNotEmpty() && (s.track == null || s.rank < .45 * out[0].rank)) continue
             if (out.any { it.idea.lever != null && it.idea.lever == s.idea.lever || it.idea.squares.isNotEmpty() && it.idea.squares == s.idea.squares }) continue
             out += s
@@ -291,7 +298,7 @@ class Reader(private val engine: Engine, private val values: Values, private val
                 (if (x.isNotEmpty()) "${side(lead)} has ${and(x)}." else "No single feature explains ${side(lead)}’s edge, so trust the lines here more than the looks.") + if (y.isNotEmpty()) " ${side(!lead)} has ${and(y)}${if (x.isEmpty()) "" else " in return"}" + (if (x.isEmpty()) "." else if (level == 0) ", which just about balances it." else ", which is not quite enough.") else "" }
         }
         // Steinitz: a passing advantage has to be used, a lasting one can be nursed.
-        if (lead != null) assets.getValue(lead).firstOrNull()?.let { t ->
+        if (lead != null && !sharp) assets.getValue(lead).firstOrNull()?.let { t ->
             out += if (race) "This is a race, so neither side has time to improve slowly. Before every quiet move, count who gets there first."
             else if (!t.lasting) "This edge will not last by itself, so ${side(lead)} has to do something with it in the next few moves, and ${side(!lead)} mainly needs to get through them."
             else if (t.title == "Material") "Extra material stays. ${side(lead)} has time and should look for safety and trades, ${side(!lead)} needs complications."
@@ -355,20 +362,35 @@ class Reader(private val engine: Engine, private val values: Values, private val
 
     // ---- plausible plans that are wrong here
 
-    private fun foils(a: Anatomy, w: Boolean, tracks: List<Track>, best: Int?): List<String> {
-        val p = a.p; val c = a.camp(w); val o = a.camp(!w)
-        fun wing(files: IntRange): Serves = { _, m -> if (file(m.to) in files) 1.0 else 0.0 }
-        fun pawns(files: IntRange): Serves = { q, m -> if (abs(q[m.from]) == P && rank(m.to, w) >= 3) wing(files)(q, m) else 0.0 }
-        val all = ArrayList<Pair<String, Serves>>()
-        if (c.kingWing == 1 && a.centre != Centre.CLOSED && c.on(6).isNotEmpty()) all += "Push the g- and h-pawns in front of its own king" to pawns(6..7)
-        if (c.kingWing == -1 && c.on(1).isNotEmpty()) all += "Push the a- and b-pawns in front of its own king" to pawns(0..1)
-        if (a.queensOn) all += "Offer a queen trade and head for the endgame" to swaps("Q")
+    private suspend fun foils(a: Anatomy, tracks: List<Track>, best: Map<Boolean, Rated>, scored: List<Scored>, top: Line, threat: Line?): List<Foil> {
+        val p = a.p; val out = ArrayList<Foil>()
+        // Pawn breaks that lose something: the most instructive mistakes
+        for (w in listOf(true, false)) {
+            val q = (if (p.white == w) p else p.pass()) ?: continue; val ref = (if (p.white == w) top else threat) ?: continue; val sign = if (w) 1 else -1
+            for (l in a.levers(w).take(4)) {
+                val m = Move(l.from, l.to); if (m !in q.legalMoves) continue
+                val x = engine.lines(q, 1, ms / 5, listOf(m)).firstOrNull() ?: continue; val loss = (ref.score.value - x.score.value) * sign; if (loss < .8) continue
+                val why = "${q.san(m)} sounds active, but it runs into ${Why.line(q.play(m), x.moves.drop(1).take(3))} and costs about ${if (loss > 9) "the game" else "%.1f".format(java.util.Locale.US, loss) + " pawns"}."
+                out += Foil(w, true, "Break at once with ${sqName(l.to)}", why); out += Foil(w, false, "Hit back at once with ${sqName(l.to)}", why)
+            }
+        }
+        // Plans that fit other positions of this kind, but that no strong line follows here
+        for (s in scored) if (s.track == null) out += Foil(s.idea.white, s.idea.attack, s.idea.name, "It is a real plan, but not now: neither Stockfish nor the grandmaster network makes a move towards it in the lines here.")
+        for (w in listOf(true, false)) for ((name, s) in loose(a, w, best[w]?.sq)) if (rate(Idea("foil", w, true, "", "", "", 1.0, serves = s), tracks).track == null) for (k in listOf(true, false)) out += Foil(w, k, name, "No strong line here goes that way.")
+        return out.distinctBy { Triple(it.white, it.attack, it.name) }
+    }
+
+    /** Ideas that come to mind in almost any position. */
+    private fun loose(a: Anatomy, w: Boolean, best: Int?): List<Pair<String, Serves>> {
+        val p = a.p; val c = a.camp(w); val o = a.camp(!w); val all = ArrayList<Pair<String, Serves>>()
+        fun pawns(files: IntRange): Serves = { q, m -> if (abs(q[m.from]) == P && rank(m.to, w) >= 3 && file(m.to) in files) 1.0 else 0.0 }
+        if (a.queensOn) all += "Offer a queen trade and head for an endgame" to swaps("Q")
         if (best != null && c.pieces.size > 3) all += "Exchange the ${PIECE[abs(p[best])]} on ${sqName(best)}" to { q: Position, m: Move -> if (m.from == best && q.isCapture(m)) 1.0 else 0.0 }
-        (0..7).filter { f -> f !in a.openFiles && c.on(f).any { rank(it, w) <= 2 } && c.rooks.none { file(it) == f } && f in 0..7 && c.rooks.isNotEmpty() && (f == 0 || f == 7 || f == 1 || f == 6) }.take(1).forEach { f -> all += "Double rooks behind the pawn on the ${fileName(f)}" to { q: Position, m: Move -> if (abs(q[m.from]) == R && file(m.to) == f) 1.0 else 0.0 } }
-        if (c.castled && !a.endgame) all += "Walk the king to the other wing" to { q: Position, m: Move -> if (abs(q[m.from]) == K && abs(file(m.to) - 3.5) < 2) 1.0 else 0.0 }
-        if (o.kingWing == 1 && a.attackers(!w).size <= 1 && !a.endgame) all += "Sacrifice a piece on the kingside at once" to { q: Position, m: Move -> if (q.isCapture(m) && gap(m.to, o.king) <= 1 && abs(q[m.to]) == P && abs(q[m.from]) != P) 1.0 else 0.0 }
-        if (o.kingWing != -1 && c.on(0).isNotEmpty() && c.on(1).isNotEmpty() && !a.endgame && p.fullmove < 30) all += "Leave the centre alone and run the a- and b-pawns" to pawns(0..1)
-        return all.filter { (_, s) -> rate(Idea("foil", w, true, "", "", "", 1.0, serves = s), tracks).track == null }.map { it.first }
+        if (!a.endgame && c.on(6).isNotEmpty() && c.on(7).isNotEmpty()) all += "Advance the g- and h-pawns" to pawns(6..7)
+        if (!a.endgame && c.on(0).isNotEmpty() && c.on(1).isNotEmpty()) all += "Advance the a- and b-pawns" to pawns(0..1)
+        if (o.castled && a.attackers(!w).size <= 2 && !a.endgame && c.pieces.size > 3) all += "Bring every piece to the enemy king" to { q: Position, m: Move -> if (abs(q[m.from]) in N..Q && gap(m.to, o.king) <= 2) 1.0 else 0.0 }
+        listOf(1, 6, 0, 7).firstOrNull { f -> f !in a.openFiles && c.on(f).any { rank(it, w) <= 2 } && c.rooks.size > 1 && c.rooks.none { file(it) == f } }?.let { f -> all += "Put the rooks on the ${fileName(f)}" to { q: Position, m: Move -> if (abs(q[m.from]) == R && file(m.to) == f) 1.0 else 0.0 } }
+        return all
     }
 
     companion object {

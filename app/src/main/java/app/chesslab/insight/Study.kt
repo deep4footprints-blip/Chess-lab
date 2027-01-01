@@ -2,9 +2,12 @@ package app.chesslab.insight
 
 import app.chesslab.chess.End
 import app.chesslab.chess.P
+import app.chesslab.chess.Position
+import app.chesslab.engine.Engine
 import app.chesslab.engine.Score
 import app.chesslab.lichess.Game
 import app.chesslab.review.Reviewer
+import app.chesslab.review.Why
 import kotlin.math.abs
 
 /** The questions of the exercise, in the order a strong player goes through a position. */
@@ -32,7 +35,7 @@ object Studies {
      * Quiet positions where the character of the game has just changed: the structure is new, the queens have
      * gone, the opening or the middlegame is over, or the player is about to go wrong without losing anything at once.
      */
-    fun stops(g: Game, scores: List<Score>): List<Int> {
+    fun rank(g: Game, scores: List<Score>): List<Int> {
         val n = g.moves.size; val seen = HashMap<Int, Anatomy>(); fun a(i: Int) = seen.getOrPut(i) { Anatomy(g.positions[i]) }
         val names = HashMap<Int, String?>(); fun name(i: Int) = names.getOrPut(i) { Structures.of(a(i))?.name }
         val offered = ArrayList<Pair<Int, Double>>()
@@ -52,9 +55,24 @@ object Studies {
             if (drop in 4.0..14.0) v += .7 else if (drop > 20) v -= 1.0 // a tactic, which the other guide covers
             offered += i to v
         }
-        val out = ArrayList<Int>()
-        for ((i, _) in offered.sortedByDescending { it.second }) { if (out.none { abs(it - i) < 9 }) out += i; if (out.size == MOST) break }
+        return offered.sortedByDescending { it.second }.map { it.first }
+    }
+
+    /** The best of [rank], spread over the game, leaving out positions that a capture, a check or a threat decides. */
+    suspend fun stops(g: Game, scores: List<Score>, engine: Engine, ms: Int = 150): List<Int> {
+        val out = ArrayList<Int>(); var looks = 0
+        for (i in rank(g, scores)) {
+            if (out.size == MOST || looks == 24) break; if (out.any { abs(it - i) < 9 }) continue
+            looks++; if (quiet(g.positions[i], engine, ms)) out += i
+        }
         return out.sorted()
+    }
+
+    private suspend fun quiet(p: Position, engine: Engine, ms: Int): Boolean {
+        val l = engine.lines(p, 1, ms, emptyList()).firstOrNull() ?: return false; val m = l.moves[0]
+        if (p.isCapture(m) || p.play(m).inCheck || l.score.mate != null || Why.haul(p, l.moves, p.white).net >= 2) return false
+        val t = p.pass()?.let { engine.lines(it, 1, ms, emptyList()).firstOrNull() } ?: return true
+        return (t.score.value - l.score.value) * (if (p.white) -1 else 1) < 1.8
     }
 
     /** The weak points a good answer should contain. */
@@ -65,8 +83,8 @@ object Studies {
             Ask.VERDICT -> true
             Ask.WEAK -> targets(x).isNotEmpty()
             Ask.PIECE -> x.worst[white] != null
-            Ask.PLAN -> x.tactic == null && plan(x, white)?.proven == true && x.foils[white].orEmpty().size >= 2
-            Ask.DEFENCE -> x.tactic == null && defence(x, white)?.proven == true && x.foils[!white].orEmpty().size >= 2
+            Ask.PLAN -> x.tactic == null && plan(x, white)?.proven == true && wrong(x, q, white, 0).size == 2
+            Ask.DEFENCE -> x.tactic == null && defence(x, white)?.proven == true && wrong(x, q, white, 0).size == 2
         }
     }
 
@@ -76,9 +94,17 @@ object Studies {
     /** The right plan among two that sound reasonable and that strong play avoids here. */
     fun options(x: Insight, q: Ask, white: Boolean, seed: Int): List<String> {
         val right = (if (q == Ask.PLAN) plan(x, white) else defence(x, white))?.name ?: return emptyList()
-        val wrong = x.foils[if (q == Ask.PLAN) white else !white].orEmpty().let { f -> List(f.size) { f[(it + seed) % f.size] } }.take(2)
-        return (wrong + right).let { o -> List(o.size) { o[(it + seed) % o.size] } }
+        return (wrong(x, q, white, seed).map { it.name } + right).let { o -> List(o.size) { o[(it + seed) % o.size] } }
     }
+
+    /** The two most tempting wrong answers, no more than one pawn break among them. */
+    private fun wrong(x: Insight, q: Ask, white: Boolean, seed: Int): List<Foil> {
+        val f = x.foils.filter { it.white == (if (q == Ask.PLAN) white else !white) && it.attack == (q == Ask.PLAN) }; val (breaks, rest) = f.partition { " at once with " in it.name }
+        return (breaks.drop(if (breaks.isEmpty()) 0 else seed % breaks.size).take(1) + rest).take(2)
+    }
+
+    /** What is wrong with the answer that was picked. */
+    fun because(x: Insight, q: Ask, white: Boolean, choice: String?): String? = x.foils.firstOrNull { it.white == (if (q == Ask.PLAN) white else !white) && it.attack == (q == Ask.PLAN) && it.name == choice }?.why
 
     fun judge(x: Insight, q: Ask, white: Boolean, level: Int? = null, marks: Set<Int> = emptySet(), choice: String? = null): Answer = when (q) {
         Ask.VERDICT -> Answer(level in x.fair, level = level)

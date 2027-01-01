@@ -19,7 +19,6 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -81,9 +80,9 @@ class InsightTest {
         val i = show("isolani", listOf(Position.fromFen(isolani))); assertTrue(i.plans.getValue(true).any { it.key.startsWith("iqp") && it.proven }); assertTrue(i.plans.getValue(false).any { it.key in setOf("iqp-block", "iqp-press", "outpost") && it.proven })
         val a = JSONArray(javaClass.getResource("/games.json")!!.readText())
         for (n in 0 until 5) {
-            val g = Lichess.parse(a.getJSONObject(n).toString()); val rv = Reviewer(sf, 60, 60).review(g) {}!!; val st = Studies.stops(g, rv.scores)
-            assertTrue("$st", st.size in 1..Studies.MOST && st.zipWithNext().all { (x, y) -> y - x >= 9 })
-            for (s in st) assertNotNull(show("game $n after ${g.sans[s - 1]} (${g.positions[s].fullmove})", g.positions.take(s + 1)))
+            val g = Lichess.parse(a.getJSONObject(n).toString()); val rv = Reviewer(sf, 60, 60).review(g) {}!!; val st = Studies.stops(g, rv.scores, sf, 60)
+            assertTrue("$st", st.size in 0..Studies.MOST && st.zipWithNext().all { (x, y) -> y - x >= 9 })
+            for (s in st) assertEquals("quiet", false, show("game $n after ${g.sans[s - 1]} (${g.positions[s].fullmove})", g.positions.take(s + 1)).tactic.orEmpty().startsWith("Settle"))
         }
         net.close()
     }

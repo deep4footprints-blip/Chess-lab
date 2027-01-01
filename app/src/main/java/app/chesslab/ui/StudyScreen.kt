@@ -133,7 +133,7 @@ private fun Question(m: GameModel, s: Study, x: Insight, white: Boolean) = Colum
     }, size = 19.sp, weight = 500)
     if (a == null) {
         when (q) {
-            Ask.VERDICT -> { T("Before you count anything, go by what you see.", Modifier.padding(top = 4.dp, bottom = 10.dp), 14.sp, Ink.soft); listOf(2, 1, 0, -1, -2).forEach { l -> Pick(Reader.HEAD.getValue(l)) { m.say(level = l) } } }
+            Ask.VERDICT -> { T("Before you count anything, go by what you see.", Modifier.padding(top = 2.dp, bottom = 8.dp), 14.sp, Ink.soft); listOf(2, 1, 0, -1, -2).forEach { l -> Pick(Reader.HEAD.getValue(l), true) { m.say(level = l) } } }
             Ask.WEAK -> T("Pawns or squares, on both sides. Look for pawns that no pawn can protect, and squares that no pawn can guard. There ${if (Studies.targets(x).size == 1) "is one" else "are ${Studies.targets(x).size}"} that matter${if (Studies.targets(x).size == 1) "s" else ""} here.", Modifier.padding(top = 4.dp), 14.sp, Ink.soft)
             Ask.PIECE -> T("Tap a knight, bishop or rook. Which one does the least where it stands?", Modifier.padding(top = 4.dp), 14.sp, Ink.soft)
             Ask.PLAN, Ask.DEFENCE -> { T("One of these is what strong play does here.", Modifier.padding(top = 4.dp, bottom = 10.dp), 14.sp, Ink.soft); Studies.options(x, q, white, s.ply).forEach { o -> Pick(o) { m.say(choice = o) } } }
@@ -144,10 +144,10 @@ private fun Question(m: GameModel, s: Study, x: Insight, white: Boolean) = Colum
     @Composable fun result(t: String) = T(t, Modifier.padding(top = 4.dp), 15.sp, if (a.right) Ink.good else Ink.bad, 500)
     @Composable fun body(t: String, c: Color = Ink.text) = T(t, Modifier.padding(top = 10.dp), 15.sp, c)
     when (q) {
-        Ask.VERDICT -> { result(if (a.right) (if (a.level == x.level) "Right. " else "Fair. ") + "${x.headline}." else "${x.headline}."); x.verdict.forEach { body(it) } }
+        Ask.VERDICT -> { result(if (a.right) (if (a.level == x.level) "Right. " else "Fair. ") + "${x.headline}." else "${x.headline}."); x.tactic?.let { body(it, Ink.gold) }; x.verdict.forEach { body(it) } }
         Ask.WEAK -> { val t = Studies.targets(x); val hit = t.count { it.sq in a.marks }; result(if (hit == t.size) "You found ${if (t.size == 1) "it" else "all of them"}." else "$hit of ${t.size}. The outlined squares are the ones you missed."); t.forEach { body(it.text) } }
         Ask.PIECE -> { val w = x.worst.getValue(white); result(if (a.right) (if (w.sq in a.marks) "Right." else "A fair choice. This one is even worse off.") else "That one is doing its job."); body(w.text); x.best[white]?.let { body("The best one: " + it.text.replaceFirstChar { c -> c.lowercase() }, Ink.soft) } }
-        Ask.PLAN, Ask.DEFENCE -> { val p = (if (q == Ask.PLAN) Studies.plan(x, white) else Studies.defence(x, white))!!; result(if (a.right) "Right. ${p.name}." else "${p.name}."); body(p.why); body(p.how); p.timing?.let { body(it) }; body(p.proof, Ink.soft); Play(m, p) }
+        Ask.PLAN, Ask.DEFENCE -> { val p = (if (q == Ask.PLAN) Studies.plan(x, white) else Studies.defence(x, white))!!; result(if (a.right) "Right. ${p.name}." else "Not “${a.choice?.replaceFirstChar { it.lowercase() }}”."); if (!a.right) { Studies.because(x, q, white, a.choice)?.let { body(it) }; T("Better: ${p.name.replaceFirstChar { it.lowercase() }}", Modifier.padding(top = 12.dp), 16.sp, Ink.good, 600) }; body(p.why); body(p.how); p.timing?.let { body(it) }; body(p.proof, Ink.soft); Play(m, p) }
     }
 }
 
@@ -155,8 +155,8 @@ private fun Question(m: GameModel, s: Study, x: Insight, white: Boolean) = Colum
 private fun Play(m: GameModel, p: Plan) { val playing by m.playing.collectAsStateWithLifecycle(); if (p.proven) Button(if (playing) "Playing…" else "Show it on the board", Modifier.padding(top = 12.dp).fillMaxWidth(), enabled = !playing) { m.playPlan(p) } }
 
 @Composable
-private fun Pick(text: String, onClick: () -> Unit) = Box(
-    Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, Ink.edge, RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp), Alignment.CenterStart,
+private fun Pick(text: String, tight: Boolean = false, onClick: () -> Unit) = Box(
+    Modifier.fillMaxWidth().padding(bottom = if (tight) 5.dp else 8.dp).heightIn(min = if (tight) 40.dp else 46.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, Ink.edge, RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = if (tight) 6.dp else 11.dp), Alignment.CenterStart,
 ) { T(text, size = 15.sp) }
 
 // ---- the full picture

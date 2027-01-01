@@ -115,7 +115,7 @@ class Anatomy(val p: Position) {
                 }
                 c.backward(s) -> out += Weak(w, s, Flaw.BACKWARD, base + if (exposed) .45 else .1, if (!exposed && front in c.foes) "The pawn on ${n(s)} is fixed, and no pawn is left to protect it. If it falls, what stands on it falls too." else "The pawn on ${n(s)} is backward. Its neighbours have gone ahead, and it cannot step to ${n(front)} without being taken by a pawn" + if (exposed) ". On the half-open ${fileName(file(s))} it is a fixed target." else ".")
                 c.doubled(s) && exposed && rank(s, w) <= 4 && c.pawns.none { it != s && file(it) == file(s) && rank(it, w) > rank(s, w) } && hit > 0 -> out += Weak(w, s, Flaw.DOUBLED, base + .15, "The doubled pawn on ${n(s)} cannot be protected by another pawn without giving something up.")
-                hit >= held && hit > 0 && p.white != w -> out += Weak(w, s, Flaw.LOOSE, base + .35, "The pawn on ${n(s)} is attacked ${times(hit)} and protected ${if (held == 0) "by nothing" else times(held)}.")
+                hit > held && p.white != w -> out += Weak(w, s, Flaw.LOOSE, base + .35, "The pawn on ${n(s)} is attacked ${times(hit)} and protected ${if (held == 0) "by nothing" else times(held)}.")
             }
         }
         // Squares no pawn of this side can ever cover again, and that an enemy piece can really use
