@@ -21,7 +21,7 @@ from torch import nn
 
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 TMP = Path("/tmp/onnx"); TMP.mkdir(exist_ok=True)
-MAIA_REV = None  # file hash is recorded in the report
+MAIA_SHA = "3fc6181d5db789b45a15305732148757ae74efa3e0028e81ba335b462dac45c2"
 DSC_SHA = "883d7ec3b90c210ad9e2aa1b415db117955c8dded3e63ec45e464e8f89dfd233"
 
 
@@ -89,12 +89,13 @@ def load_maia():
     from maia3.model_registry import resolve_model_spec
     spec = resolve_model_spec("79m")
     p = hf_hub_download(spec.repo_id, spec.checkpoint_filename)
+    assert sha(p) == MAIA_SHA, "the published weights changed"
     ck = torch.load(p, map_location="cpu", weights_only=True)
     sd = ck.get("model_state_dict", ck.get("state_dict", ck)) if isinstance(ck, dict) else ck
     sd = {k.replace("module.", "").replace("_orig_mod.", "").replace("smolgen", "gab"): v.float() for k, v in sd.items()}
     m = MAIA3Model(SimpleNamespace(**spec.config)).eval()
     print("maia load:", m.load_state_dict(sd, strict=True))
-    return m, sha(p)
+    return m, MAIA_SHA
 
 
 class DscNet(nn.Module):
@@ -202,7 +203,8 @@ def main():
     items = [(board_of(m), w, b) for _, m, w, b in LINES]
     for name in ("players", "masters"):
         if name == "players":
-            m, h = load_maia(); net, feed, index = MaiaNet(m).eval(), maia_inputs(items), maia_index
+            m, h = load_maia()
+            net, feed, index = MaiaNet(m).eval(), maia_inputs(items), maia_index
             with torch.no_grad():  # the authors' own forward pass is the reference
                 a, v, _ = m(torch.tensor(feed["tokens"]), torch.tensor(feed["elo_self"]), torch.tensor(feed["elo_opp"]))
             ref = [read(b, a[i].double().numpy(), v[i].double().numpy(), index) for i, (b, _, _) in enumerate(items)]
@@ -225,6 +227,7 @@ def main():
         for tag, path in (("fp32", big), ("int8", small)):
             s = session(path); P, V = run(s, feed)
             got = [read(b, P[i], V[i], index) for i, (b, _, _) in enumerate(items)]
+            if tag == "int8": phone = got
             r[tag] = dict(
                 max_move_diff=max(max(abs(g[0][u] - q[0][u]) for u in q[0]) for g, q in zip(got, ref)),
                 max_wdl_diff=max(float(np.abs(g[1] - q[1]).max()) for g, q in zip(got, ref)),
@@ -235,7 +238,9 @@ def main():
         report[name] = r
         golden[name] = [dict(name=n, moves=mv, white=w, black=k,
                              top=[[u, round(float(x), 5)] for u, x in sorted(q[0].items(), key=lambda z: -z[1])[:5]],
-                             wdl=[round(float(x), 5) for x in q[1]]) for (n, mv, w, k), q in zip(LINES, ref)]
+                             wdl=[round(float(x), 5) for x in q[1]],
+                             phone_top=[[u, round(float(x), 5)] for u, x in sorted(g[0].items(), key=lambda z: -z[1])[:5]],
+                             phone_wdl=[round(float(x), 5) for x in g[1]]) for (n, mv, w, k), q, g in zip(LINES, ref, phone)]
         print(name, json.dumps(r, indent=1), flush=True)
     (OUT / "report.json").write_text(json.dumps(report, indent=1))
     (OUT / "golden.json").write_text(json.dumps(golden, indent=1))

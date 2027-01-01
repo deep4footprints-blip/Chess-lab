@@ -8,3 +8,8 @@ captures/
 .cxx/
 app/src/main/jniLibs/
 tools/stockfish-src/
+app/src/main/assets/models/
+app/src/test/resources/golden.json
+models/
+build-stockfish/
+__pycache__/
