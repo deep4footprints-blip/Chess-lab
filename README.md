@@ -18,8 +18,8 @@ One neural network looks once at the last eight positions and both ratings. It g
 | | Maia-3 79M, "These players" | DSC-79M, "Two grandmasters" |
 |---|---|---|
 | Learned from | Lichess games at all levels | Lichess 2200+ and tournament games, then classical games between 2400+ players |
-| Named the move played, 2,500 Lichess games, average 1600 | 54.8% (top three 81.4%) | 50.9% (78.2%) |
-| Result log loss on those games (always guessing the average: 0.842) | 0.614 | 0.689 |
+| Named the move played, 2,500 Lichess games, average 1600 | 54.8% (top three 81.5%) | 50.6% (78.0%) |
+| Result log loss on those games (always guessing the average: 0.842) | 0.614 | 0.691 |
 
 `tools/models/evaluate.py` reproduces the table. Neither network knows the clock.
 

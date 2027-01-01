@@ -156,7 +156,7 @@ private fun BranchBar(m: GameModel, spot: Spot) {
         Tap("‹", "Take back", 24.sp) { m.step(-1) }
         Column(Modifier.weight(1f)) {
             T("Your line", size = 11.sp, color = Ink.gold)
-            T(numbered(from, sans).let { if (it.length > 44) "…" + it.takeLast(43) else it }, size = 13.sp, weight = 500, lines = 1)
+            T(numbered(from, sans).let { if (it.length > 34) "…" + it.takeLast(33) else it }, size = 13.sp, weight = 500, lines = 1)
         }
         Tap("Back to game", "Back to game", 13.sp, gold = true) { m.back() }
     }
