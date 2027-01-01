@@ -47,7 +47,7 @@ class Analyst(private val context: Context) {
     private fun ask(who: Who, n: Node) = if (who == Who.MASTERS) Ask(n.line, GM, GM) else Ask(n.line, n.whiteElo, n.blackElo)
 
     suspend fun read(who: Who, nodes: List<Node>): List<Reading> {
-        val missing = nodes.filter { key(who, it) !in readings }
+        val missing = nodes.filter { !readings.containsKey(key(who, it)) }
         if (missing.isNotEmpty()) lock.withLock { open(who).read(missing.map { ask(who, it) }) }
             .forEachIndexed { i, r -> readings[key(who, missing[i])] = r }
         return nodes.map { readings.getValue(key(who, it)) }

@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.chesslab.lichess.Game
 import app.chesslab.lichess.Lichess
+import app.chesslab.lichess.LichessError
 import app.chesslab.ui.GameScreen
 import app.chesslab.ui.HomeScreen
 import app.chesslab.ui.HomeState
@@ -49,12 +50,12 @@ class HomeModel(private val app: android.app.Application) : AndroidViewModel(app
         home.update { it.copy(busy = what, error = null) }
         try { job(); home.update { it.copy(busy = null) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { home.update { it.copy(busy = null, error = if (e is app.chesslab.lichess.LichessError) e.message else "Could not reach Lichess. Check your connection.") } }
+        catch (e: Exception) { home.update { it.copy(busy = null, error = if (e is LichessError) e.message else "Could not reach Lichess. Check your connection.") } }
     }
 
     private suspend fun recent(user: String) {
         val g = withContext(Dispatchers.IO) { Lichess.recent(user) }
-        if (g.isEmpty()) throw app.chesslab.lichess.LichessError("$user has no standard games to show.")
+        if (g.isEmpty()) throw LichessError("$user has no standard games to show.")
         store.user = user; home.update { it.copy(user = user, mine = g) }
     }
 
