@@ -6,6 +6,8 @@ import app.chesslab.engine.Stockfish
 import app.chesslab.human.Analyst
 import app.chesslab.lichess.Game
 import app.chesslab.lichess.Lichess
+import app.chesslab.review.Review
+import app.chesslab.review.Reviewer
 import java.io.File
 
 class ChessLab : Application() {
@@ -13,7 +15,9 @@ class ChessLab : Application() {
     val analyst by lazy { Analyst(this) }
     val stockfish by lazy { Stockfish(File(applicationInfo.nativeLibraryDir, "libstockfish.so")) }
 
-    override fun onCreate() { super.onCreate(); store.clearOldApp() }
+    val sounds by lazy { Sounds(this) { store.sound } }
+
+    override fun onCreate() { super.onCreate(); store.clearOldApp(); sounds }
 }
 
 /** What the app remembers: your Lichess name and the games you opened. */
@@ -23,6 +27,15 @@ class Store(private val c: Context) {
 
     var user: String get() = prefs.getString("user", "")!!; set(v) { prefs.edit().putString("user", v).apply() }
     var engine: Boolean get() = prefs.getBoolean("engine", true); set(v) { prefs.edit().putBoolean("engine", v).apply() }
+
+    var sound: Boolean get() = prefs.getBoolean("sound", true); set(v) { prefs.edit().putBoolean("sound", v).apply() }
+
+    private val reviews = File(c.filesDir, "reviews").apply { mkdirs() }
+    fun review(g: Game): Review? = File(reviews, g.id + ".json").takeIf { it.exists() }?.let { Reviewer.load(g, it.readText()) }
+    fun keep(g: Game, r: Review) {
+        File(reviews, g.id + ".json").writeText(Reviewer.save(r))
+        reviews.listFiles()?.sortedByDescending { it.lastModified() }?.drop(200)?.forEach { it.delete() }
+    }
 
     fun keep(g: Game) {
         File(dir, g.id + ".json").writeText(g.raw)

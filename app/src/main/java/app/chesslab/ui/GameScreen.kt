@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chesslab.GameModel
+import app.chesslab.Page
 import app.chesslab.Spot
 import app.chesslab.chess.End
 import app.chesslab.chess.Position
@@ -63,24 +64,36 @@ import app.chesslab.human.percents
 import app.chesslab.lichess.Game
 import app.chesslab.lichess.Player
 
-private fun clock(cs: Int): String { val s = cs / 100; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else if (s < 20) "%d.%d".format(s, cs / 10 % 10) else "%d:%02d".format(s / 60, s % 60) }
+internal fun clock(cs: Int): String { val s = cs / 100; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else if (s < 20) "%d.%d".format(s, cs / 10 % 10) else "%d:%02d".format(s / 60, s % 60) }
 
 /** "14." or "14…" in front of a move. */
-private fun number(p: Position) = if (p.white) "${p.fullmove}." else "${p.fullmove}…"
+internal fun number(p: Position) = if (p.white) "${p.fullmove}." else "${p.fullmove}…"
 
-private fun numbered(from: Position, sans: List<String>): String {
+internal fun numbered(from: Position, sans: List<String>): String {
     var w = from.white; var n = from.fullmove
     return sans.mapIndexed { i, s -> val t = (if (w) "$n." else if (i == 0) "$n…" else "") + s; if (!w) n++; w = !w; t }.joinToString(" ")
 }
 
 @Composable
 fun GameScreen(m: GameModel, flipAtStart: Boolean, onBack: () -> Unit) {
+    var flipped by rememberSaveable { mutableStateOf(flipAtStart) }
+    val page by m.page.collectAsStateWithLifecycle()
+    BackHandler { if (page == Page.SUMMARY) onBack() else if (page == Page.EXPLORE && m.spot.value.branch.isNotEmpty()) m.back() else m.summary() }
+    when (page) {
+        Page.SUMMARY -> SummaryScreen(m, onBack)
+        Page.EXPLORE -> ExploreScreen(m, flipped) { flipped = !flipped }
+        Page.GUIDE -> GuideScreen(m, flipped) { flipped = !flipped }
+    }
+}
+
+@Composable
+private fun ExploreScreen(m: GameModel, flipped: Boolean, flip: () -> Unit) {
     val g = m.game
     val spot by m.spot.collectAsStateWithLifecycle(); val who by m.who.collectAsStateWithLifecycle()
     val shown by m.view.collectAsStateWithLifecycle(); val eng by m.engine.collectAsStateWithLifecycle()
-    val track by m.track.collectAsStateWithLifecycle(); val error by m.error.collectAsStateWithLifecycle()
+    val tracks by m.tracks.collectAsStateWithLifecycle(); val track = tracks[who].orEmpty(); val error by m.error.collectAsStateWithLifecycle()
     val playing by m.playing.collectAsStateWithLifecycle(); val showEngine by m.showEngine.collectAsStateWithLifecycle()
-    var flipped by rememberSaveable { mutableStateOf(flipAtStart) }
+    val sound by m.sound.collectAsStateWithLifecycle()
     val pos = remember(spot) { m.position(spot) }
     val view = shown?.takeIf { it.first == spot }?.second
     val engine = eng?.takeIf { it.first == spot && showEngine }?.second
@@ -89,13 +102,12 @@ fun GameScreen(m: GameModel, flipAtStart: Boolean, onBack: () -> Unit) {
     var before by remember { mutableIntStateOf(depth) }
     val forward = depth == before + 1
     LaunchedEffect(depth) { before = depth }
-    BackHandler { if (spot.branch.isNotEmpty()) m.back() else onBack() }
 
     Column(Modifier.fillMaxSize().background(Ink.black)) {
         Row(Modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tap("‹", "Back to games", 22.sp) { onBack() }
+            Tap("‹", "Back to the summary", 22.sp) { m.summary() }
             T(listOfNotNull(g.opening, g.speed.replaceFirstChar { it.uppercase() }).joinToString(" · "), Modifier.weight(1f), 12.sp, Ink.soft, lines = 1)
-            Tap("Flip", "Flip the board", 13.sp) { flipped = !flipped }
+            Tap("Flip", "Flip the board", 13.sp) { flip() }
         }
         PlayerStrip(g, pos, spot, flipped)
         BoardView(pos, last, flipped, view?.top.orEmpty().filter { it.p >= .03f }.map { Arrow(it.move, it.p) }, forward, { m.play(it) })
@@ -111,9 +123,9 @@ fun GameScreen(m: GameModel, flipAtStart: Boolean, onBack: () -> Unit) {
             item { Called(g, track) }
             item { Moves(g, track, spot) { m.go(it) } }
             item {
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp).clickable(role = Role.Switch) { m.setEngine(!showEngine) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { T("Show Stockfish beside it", size = 14.sp); T("A second opinion only. It never changes the human numbers.", size = 12.sp, color = Ink.soft) }
-                    T(if (showEngine) "On" else "Off", size = 13.sp, color = if (showEngine) Ink.gold else Ink.soft, weight = 500)
+                Column(Modifier.padding(top = 18.dp)) {
+                    Toggle("Show Stockfish beside it", "A second opinion only. It never changes the human numbers.", showEngine) { m.setEngine(!showEngine) }
+                    Toggle("Move sounds", "Plays at your media volume.", sound) { m.setSound(!sound) }
                 }
             }
         }
@@ -121,12 +133,18 @@ fun GameScreen(m: GameModel, flipAtStart: Boolean, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Tap(text: String, label: String, size: androidx.compose.ui.unit.TextUnit, enabled: Boolean = true, gold: Boolean = false, onClick: () -> Unit) = Box(
+internal fun Toggle(title: String, note: String, on: Boolean, flip: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(role = Role.Switch, onClick = flip).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { T(title, size = 14.sp); T(note, size = 12.sp, color = Ink.soft) }
+    T(if (on) "On" else "Off", size = 13.sp, color = if (on) Ink.gold else Ink.soft, weight = 500)
+}
+
+@Composable
+internal fun Tap(text: String, label: String, size: androidx.compose.ui.unit.TextUnit, enabled: Boolean = true, gold: Boolean = false, onClick: () -> Unit) = Box(
     Modifier.heightIn(min = 42.dp).clickable(enabled, label, Role.Button, onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center,
 ) { T(text, size = size, color = if (!enabled) Ink.line else if (gold) Ink.gold else Ink.text, weight = 500, lines = 1) }
 
 @Composable
-private fun PlayerStrip(g: Game, pos: Position, spot: Spot, white: Boolean) {
+internal fun PlayerStrip(g: Game, pos: Position, spot: Spot, white: Boolean) {
     val p = if (white) g.white else g.black
     val cs = (spot.ply - 1 downTo 0).firstOrNull { (it % 2 == 0) == (g.positions[0].white == white) }?.let { g.clocks.getOrNull(it) }
     Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -163,12 +181,12 @@ private fun BranchBar(m: GameModel, spot: Spot) {
 }
 
 @Composable
-private fun Section(title: String, note: String) = Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+internal fun Section(title: String, note: String) = Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
     T(title, Modifier.weight(1f), 15.sp, weight = 500); if (note.isNotEmpty()) T(note, size = 12.sp, color = Ink.soft)
 }
 
 @Composable
-private fun OddsBar(o: Odds, height: Int, modifier: Modifier = Modifier) {
+internal fun OddsBar(o: Odds, height: Int, modifier: Modifier = Modifier) {
     val w by animateFloatAsState(o.white, tween(200), label = "w"); val b by animateFloatAsState(o.black, tween(200), label = "b")
     Canvas(modifier.height(height.dp).clip(RoundedCornerShape(2.dp))) {
         drawRect(Ink.winDraw); drawRect(Ink.winWhite, size = Size(size.width * w, size.height))
@@ -240,8 +258,8 @@ internal fun trap(pos: Position, top: List<Candidate>?, e: EngineView?): String?
 private fun Who(who: Who, g: Game, pick: (Who) -> Unit) = Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp)) {
     T("Predict as", Modifier.padding(bottom = 6.dp), 12.sp, Ink.soft)
     Row(Modifier.fillMaxWidth().border(1.dp, Ink.line, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp))) {
-        Option("These players", listOfNotNull(g.white.rating, g.black.rating).let { if (it.size == 2) "${it[0]} v ${it[1]}" else "rating unknown" }, who == Who.PLAYERS) { pick(Who.PLAYERS) }
         Option("Two grandmasters", "broadcast style", who == Who.MASTERS) { pick(Who.MASTERS) }
+        Option("These players", listOfNotNull(g.white.rating, g.black.rating).let { if (it.size == 2) "${it[0]} v ${it[1]}" else "rating unknown" }, who == Who.PLAYERS) { pick(Who.PLAYERS) }
     }
 }
 
@@ -251,7 +269,7 @@ private fun RowScope.Option(title: String, note: String, on: Boolean, onClick: (
 ) { T(title, size = 14.sp, color = if (on) Ink.gold else Ink.soft, weight = 500); T(note, size = 12.sp, color = Ink.mute) }
 
 @Composable
-private fun Flow(g: Game, track: Map<Int, Reading>, ply: Int, go: (Int) -> Unit) {
+internal fun Flow(g: Game, track: Map<Int, Reading>, ply: Int, go: (Int) -> Unit) {
     val n = g.moves.size
     Canvas(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(96.dp).semantics { contentDescription = "Win chances after each move. Tap to jump to a move." }
@@ -267,7 +285,7 @@ private fun Flow(g: Game, track: Map<Int, Reading>, ply: Int, go: (Int) -> Unit)
             drawPath(Path().apply { moveTo(a, h); pts.forEach { (i, o) -> lineTo(x(i), h * (1 - o.white)) }; lineTo(z, h); close() }, Ink.winWhite)
             drawPath(Path().apply { moveTo(a, 0f); pts.forEach { (i, o) -> lineTo(x(i), h * o.black) }; lineTo(z, 0f); close() }, Ink.winBlack)
         }
-        drawLine(Ink.gold, Offset(x(ply), 0f), Offset(x(ply), size.height), 2.dp.toPx())
+        if (ply >= 0) drawLine(Ink.gold, Offset(x(ply), 0f), Offset(x(ply), size.height), 2.dp.toPx())
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         T("Black above, draw between, White below", Modifier.weight(1f), 12.sp, Ink.mute)

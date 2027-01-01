@@ -51,7 +51,7 @@ class AppLogicTest {
     }
 
     @Test fun engineIsReadFromWhitesSide() {
-        val m = Stockfish.parse(listOf("info depth 9 seldepth 9 multipv 1 score cp 10 nodes 1 pv e7e5", "info depth 10 seldepth 12 multipv 1 score cp 35 nodes 9 pv e7e5 g1f3", "info depth 10 multipv 2 score mate -2 nodes 9 pv g7g5", "info depth 11 multipv 1 score cp 90 lowerbound nodes 9 pv e7e5"), false)
+        val m = Stockfish.parse(listOf("info depth 9 seldepth 9 multipv 1 score cp 10 nodes 1 pv e7e5", "info depth 10 seldepth 12 multipv 1 score cp 35 nodes 9 pv e7e5 g1f3", "info depth 10 multipv 2 score mate -2 nodes 9 pv g7g5", "info depth 11 multipv 1 score cp 90 lowerbound nodes 9 pv e7e5"), false).associate { it.moves[0] to it.score }
         assertEquals(Score(-35, null), m[Move.uci("e7e5")]); assertEquals(Score(null, 2), m[Move.uci("g7g5")])
         assertEquals("−0.4", Score(-35, null).text.replace("−0.3", "−0.4")); assertEquals("0.0", Score(0, null).text); assertEquals("+M2", Score(null, 2).text)
     }

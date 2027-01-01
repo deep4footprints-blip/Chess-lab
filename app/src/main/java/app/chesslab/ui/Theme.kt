@@ -26,7 +26,7 @@ import app.chesslab.R
 object Ink {
     val black = Color(0xFF000000); val raised = Color(0xFF0D0D0D); val press = Color(0xFF181818); val line = Color(0xFF202020)
     val text = Color(0xFFF2F2F2); val soft = Color(0xFF9E9E9E); val mute = Color(0xFF7A7A7A)
-    val gold = Color(0xFFD6B36A); val bad = Color(0xFFE05A5A)
+    val gold = Color(0xFFD6B36A); val bad = Color(0xFFE05A5A); val good = Color(0xFF36B37E); val edge = Color(0xFF3A3A3A)
     val winWhite = Color(0xFFEDEBE4); val winDraw = Color(0xFF6B6B6B); val winBlack = Color(0xFF2B2B2B)
     val boardLight = Color(0xFFCFCABC); val boardDark = Color(0xFF7D776A)
 }

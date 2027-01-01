@@ -17,6 +17,8 @@ data class Game(
     val positions: List<Position>,
     /** Hundredths of a second left after each move, when Lichess recorded them. */
     val clocks: List<Int>, val raw: String,
+    /** Seconds added per move. */
+    val increment: Int = 0, val minutes: Int? = null,
 )
 
 class LichessError(message: String) : IOException(message)
@@ -52,6 +54,7 @@ object Lichess {
             when (status) { "mate" -> "checkmate"; "resign" -> "resignation"; "outoftime" -> "on time"; "timeout" -> "opponent left"; "draw" -> "draw"; "stalemate" -> "stalemate"; else -> status },
             o.optString("speed"), o.optJSONObject("opening")?.optString("name"), o.optLong("createdAt"), ms, ss, ps,
             o.optJSONArray("clocks")?.let { a -> List(a.length()) { a.getInt(it) } }.orEmpty(), json,
+            o.optJSONObject("clock")?.optInt("increment") ?: 0, o.optJSONObject("clock")?.optInt("initial")?.div(60),
         )
     }
 

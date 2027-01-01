@@ -59,6 +59,30 @@ class Position private constructor(
         return false
     }
 
+    /** Squares the piece on [s] attacks or protects. */
+    fun hits(s: Int): List<Int> {
+        val p = this[s]; if (p == 0) return emptyList()
+        val f = s and 7; val r = s shr 3; val out = ArrayList<Int>(16)
+        fun at(ff: Int, rr: Int): Int? = if (ff in 0..7 && rr in 0..7) rr * 8 + ff else null
+        when (abs(p)) {
+            P -> for (df in intArrayOf(-1, 1)) at(f + df, r + if (p > 0) 1 else -1)?.let { out += it }
+            N, K -> for (d in if (abs(p) == N) KNIGHT else RAYS) at(f + d[0], r + d[1])?.let { out += it }
+            else -> for ((i, d) in RAYS.withIndex()) {
+                if (abs(p) == R && i >= 4 || abs(p) == B && i < 4) continue
+                var t = at(f + d[0], r + d[1]); var k = 1
+                while (t != null) { out += t; if (this[t] != 0) break; k++; t = at(f + d[0] * k, r + d[1] * k) }
+            }
+        }
+        return out
+    }
+
+    fun attackers(s: Int, byWhite: Boolean): List<Int> = (0..63).filter { this[it] != 0 && (this[it] > 0) == byWhite && s in hits(it) }
+
+    fun isCapture(m: Move): Boolean = this[m.to] != 0 || (abs(this[m.from]) == P && m.to == ep)
+
+    /** The same position with the other side to move: what would they do if nothing were done about it? */
+    fun pass(): Position? = if (inCheck) null else Position(b, !white, castling, -1, halfmove + 1, fullmove + if (white) 0 else 1)
+
     private fun pseudo(): List<Move> {
         val out = ArrayList<Move>(48); val sg = if (white) 1 else -1
         for (s in 0..63) {

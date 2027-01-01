@@ -52,7 +52,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.14.3 }
       - name: Tests (rules, app logic, and the real networks)
-        run: grep -m1 'model name' /proc/cpuinfo; grep -c vnni /proc/cpuinfo || true; gradle --no-daemon :app:testDebugUnitTest
+        run: sudo apt-get install -y -q stockfish >/dev/null; gradle --no-daemon :app:testDebugUnitTest
       - name: Build
         run: |
           gradle --no-daemon :app:assembleRelease :app:assembleDebug

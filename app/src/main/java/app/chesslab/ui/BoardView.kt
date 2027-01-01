@@ -57,7 +57,8 @@ private fun slot(p: Int) = abs(p) - 1 + if (p > 0) 0 else 6
 data class Arrow(val move: Move, val p: Float)
 
 @Composable
-fun BoardView(pos: Position, last: Move?, flipped: Boolean, arrows: List<Arrow>, animate: Boolean, onMove: (Move) -> Unit, modifier: Modifier = Modifier) {
+fun BoardView(pos: Position, last: Move?, flipped: Boolean, arrows: List<Arrow>, animate: Boolean, onMove: (Move) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, hint: Int = -1) {
+    val live by rememberUpdatedState(enabled)
     val img: List<ImageBitmap> = PIECES.map { ImageBitmap.imageResource(it) }
     val tm = rememberTextMeasurer()
     var picked by remember(pos) { mutableIntStateOf(-1) }
@@ -73,7 +74,7 @@ fun BoardView(pos: Position, last: Move?, flipped: Boolean, arrows: List<Arrow>,
         if (ms.size > 1) promo = ms else onMove(ms[0])
         return true
     }
-    fun mine(s: Int) = s >= 0 && now[s] != 0 && (now[s] > 0) == now.white
+    fun mine(s: Int) = live && s >= 0 && now[s] != 0 && (now[s] > 0) == now.white
 
     Canvas(
         modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = "Chess board, ${if (pos.white) "White" else "Black"} to move" }
@@ -101,6 +102,7 @@ fun BoardView(pos: Position, last: Move?, flipped: Boolean, arrows: List<Arrow>,
         }
         for (s in 0..63) drawRect(if (((s and 7) + (s shr 3)) % 2 == 1) Ink.boardLight else Ink.boardDark, tl(s), Size(sq + 1, sq + 1))
         if (last != null) for (s in listOf(last.from, last.to)) drawRect(Ink.gold.copy(alpha = .38f), tl(s), Size(sq, sq))
+        if (hint >= 0) drawRect(Ink.gold.copy(alpha = .75f), tl(hint) + Offset(sq * .04f, sq * .04f), Size(sq * .92f, sq * .92f), style = Stroke(sq * .08f))
         if (picked >= 0) drawRect(Ink.gold.copy(alpha = .6f), tl(picked), Size(sq, sq))
         if (pos.inCheck) (0..63).firstOrNull { pos[it] == if (pos.white) 6 else -6 }?.let { drawRect(Ink.bad.copy(alpha = .55f), tl(it), Size(sq, sq)) }
         val style = TextStyle(fontSize = 9.sp, fontFamily = Inter)

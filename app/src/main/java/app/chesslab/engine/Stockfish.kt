@@ -18,13 +18,18 @@ data class Score(val cp: Int?, val mate: Int?) {
     val value: Double get() = if (mate != null) (if (mate > 0) 100.0 else -100.0) else (cp ?: 0) / 100.0
 }
 
+/** A line of best play, starting with the move it recommends. */
+data class Line(val moves: List<Move>, val score: Score)
+
+fun interface Engine { suspend fun lines(p: Position, count: Int, ms: Int, only: List<Move>): List<Line> }
+
 data class EngineView(val best: Move, val score: Score, val moves: Map<Move, Score>)
 
 /**
- * Stockfish, used only as a second opinion shown beside the human numbers. Nothing it says reaches
- * the move chances or the win/draw/loss chances.
+ * Stockfish: a second opinion beside the human numbers, and the referee in the game review (which move
+ * was right). Nothing it says reaches the move chances or the win/draw/loss chances.
  */
-class Stockfish(private val exe: File) {
+class Stockfish(private val exe: File) : Engine {
     private val lock = Mutex()
     private var proc: Process? = null
     private var input: BufferedReader? = null
@@ -44,35 +49,40 @@ class Stockfish(private val exe: File) {
         send("isready"); until { it == "readyok" }
     }
 
-    private fun search(p: Position, ms: Int, only: List<Move>): Map<Move, Score> {
-        send("setoption name MultiPV value ${only.size.coerceAtLeast(1)}"); send("position fen ${p.fen()}")
+    private fun search(p: Position, ms: Int, only: List<Move>): Map<Move, Score> = ask(p, only.size.coerceAtLeast(1), ms, only).associate { it.moves[0] to it.score }
+
+    private fun ask(p: Position, count: Int, ms: Int, only: List<Move>): List<Line> {
+        send("setoption name MultiPV value $count"); send("position fen ${p.fen()}")
         send("go movetime $ms" + if (only.isEmpty()) "" else only.joinToString(" ", " searchmoves ") { it.uci })
         return parse(until { it.startsWith("bestmove") }, p.white)
     }
 
-    suspend fun look(p: Position, moves: List<Move>): EngineView? = withContext(Dispatchers.IO) {
+    private suspend fun <T> use(p: Position, job: () -> T): T? = withContext(Dispatchers.IO) {
         if (!available || p.legalMoves.isEmpty()) return@withContext null
         lock.withLock {
-            try {
-                runInterruptible {
-                    start()
-                    val (m, s) = search(p, 500, emptyList()).entries.first()
-                    EngineView(m, s, search(p, 600, moves))
-                }
-            } catch (e: Exception) { proc?.destroy(); proc = null; if (e is kotlinx.coroutines.CancellationException) throw e; null }
+            try { runInterruptible { start(); job() } }
+            catch (e: Exception) { proc?.destroy(); proc = null; if (e is kotlinx.coroutines.CancellationException) throw e; null }
         }
     }
 
+    suspend fun look(p: Position, moves: List<Move>): EngineView? = use(p) {
+        val (m, s) = search(p, 500, emptyList()).entries.first()
+        EngineView(m, s, search(p, 600, moves))
+    }
+
+    override suspend fun lines(p: Position, count: Int, ms: Int, only: List<Move>): List<Line> = use(p) { ask(p, count, ms, only) }.orEmpty()
+
     companion object {
         /** Keeps the last line for each candidate, best first. */
-        fun parse(lines: List<String>, white: Boolean): Map<Move, Score> {
-            val by = sortedMapOf<Int, Pair<Move, Score>>()
+        fun parse(lines: List<String>, white: Boolean): List<Line> {
+            val by = sortedMapOf<Int, Line>()
             for (l in lines) {
                 if (!l.startsWith("info ") || " pv " !in l || " score " !in l || "bound" in l) continue
                 val t = l.split(' '); val i = t.indexOf("score"); val v = t[i + 2].toInt() * if (white) 1 else -1
-                by[t.indexOf("multipv").let { if (it < 0) 1 else t[it + 1].toInt() }] = Move.uci(t[t.indexOf("pv") + 1]) to if (t[i + 1] == "mate") Score(null, v) else Score(v, null)
+                by[t.indexOf("multipv").let { if (it < 0) 1 else t[it + 1].toInt() }] =
+                    Line(t.drop(t.indexOf("pv") + 1).filter { it.length >= 4 }.map { Move.uci(it) }, if (t[i + 1] == "mate") Score(null, v) else Score(v, null))
             }
-            return by.values.toMap(LinkedHashMap())
+            return by.values.toList()
         }
     }
 }
