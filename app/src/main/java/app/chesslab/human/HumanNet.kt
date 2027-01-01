@@ -87,6 +87,7 @@ class HumanNet(val who: Who, model: ByteBuffer, threads: Int) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession = OrtSession.SessionOptions().use { o ->
         o.setIntraOpNumThreads(threads)
+        o.setCPUArenaAllocator(false) // the arena grabs memory in doubling steps; this network is one big block
         o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         env.createSession(model, o)
     }

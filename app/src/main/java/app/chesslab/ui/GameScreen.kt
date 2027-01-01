@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -93,7 +92,7 @@ fun GameScreen(m: GameModel, flipAtStart: Boolean, onBack: () -> Unit) {
     BackHandler { if (spot.branch.isNotEmpty()) m.back() else onBack() }
 
     Column(Modifier.fillMaxSize().background(Ink.black)) {
-        Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap("‹", "Back to games", 22.sp) { onBack() }
             T(listOfNotNull(g.opening, g.speed.replaceFirstChar { it.uppercase() }).joinToString(" · "), Modifier.weight(1f), 12.sp, Ink.soft, lines = 1)
             Tap("Flip", "Flip the board", 13.sp) { flipped = !flipped }
@@ -105,7 +104,7 @@ fun GameScreen(m: GameModel, flipAtStart: Boolean, onBack: () -> Unit) {
         if (spot.branch.isEmpty()) Steps(g, spot, m) else BranchBar(m, spot)
         Rule()
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 28.dp)) {
-            item { WinChances(g, pos, view?.reading?.odds ?: Analyst.finished(pos), who, engine) }
+            item { WinChances(g, view?.reading?.odds ?: Analyst.finished(pos), who) }
             item { Predictor(g, m, pos, spot, view?.top, view?.reading, engine, who, playing, error) }
             item { Who(who, g) { m.who.value = it } }
             item { Section("Win chances through the game", ""); Flow(g, track, spot.ply) { m.go(it) } }
@@ -123,18 +122,19 @@ fun GameScreen(m: GameModel, flipAtStart: Boolean, onBack: () -> Unit) {
 
 @Composable
 private fun Tap(text: String, label: String, size: androidx.compose.ui.unit.TextUnit, enabled: Boolean = true, gold: Boolean = false, onClick: () -> Unit) = Box(
-    Modifier.heightIn(min = 46.dp).clickable(enabled, label, Role.Button, onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center,
+    Modifier.heightIn(min = 42.dp).clickable(enabled, label, Role.Button, onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center,
 ) { T(text, size = size, color = if (!enabled) Ink.line else if (gold) Ink.gold else Ink.text, weight = 500, lines = 1) }
 
 @Composable
 private fun PlayerStrip(g: Game, pos: Position, spot: Spot, white: Boolean) {
     val p = if (white) g.white else g.black
     val cs = (spot.ply - 1 downTo 0).firstOrNull { (it % 2 == 0) == (g.positions[0].white == white) }?.let { g.clocks.getOrNull(it) }
-    Row(Modifier.fillMaxWidth().height(30.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(9.dp).height(9.dp).background(if (white) Ink.winWhite else Ink.winBlack).border(1.dp, Ink.mute))
         T(p.name, Modifier.padding(start = 8.dp).weight(1f, false), 13.sp, if (pos.white == white) Ink.text else Ink.soft, if (pos.white == white) 600 else 400, 1)
         p.rating?.let { T("$it", Modifier.padding(start = 8.dp), 12.sp, Ink.mute) }
-        Spacer(Modifier.weight(.01f).fillMaxWidth())
+        }
         if (cs != null && spot.branch.isEmpty()) T(clock(cs), size = 13.sp, color = if (cs < 3000) Ink.bad else Ink.soft)
     }
 }
@@ -177,16 +177,15 @@ private fun OddsBar(o: Odds, height: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun WinChances(g: Game, pos: Position, o: Odds?, who: Who, e: EngineView?) = Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+private fun WinChances(g: Game, o: Odds?, who: Who) = Column(Modifier.padding(horizontal = 16.dp).padding(top = 7.dp)) {
     val (w, d, b) = o?.percents() ?: Triple(-1, -1, -1)
     fun n(i: Int) = if (i < 0) "–" else "$i%"
     Row(Modifier.fillMaxWidth().semantics(true) { contentDescription = if (o == null) "Working out the win chances" else "White wins $w percent, draw $d percent, Black wins $b percent" }, verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f)) { T(n(w), size = 27.sp, weight = 500); T(if (who == Who.MASTERS) "White wins" else "${g.white.name} wins", size = 12.sp, color = Ink.soft, lines = 1) }
-        Column(Modifier.weight(.7f), horizontalAlignment = Alignment.CenterHorizontally) { T(n(d), size = 27.sp, color = Ink.soft, weight = 500); T("Draw", size = 12.sp, color = Ink.soft) }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) { T(n(b), size = 27.sp, weight = 500); T(if (who == Who.MASTERS) "Black wins" else "${g.black.name} wins", size = 12.sp, color = Ink.soft, lines = 1) }
+        Column(Modifier.weight(1f)) { T(n(w), size = 24.sp, weight = 500); T(if (who == Who.MASTERS) "White wins" else "${g.white.name} wins", size = 12.sp, color = Ink.soft, lines = 1) }
+        Column(Modifier.weight(.7f), horizontalAlignment = Alignment.CenterHorizontally) { T(n(d), size = 24.sp, color = Ink.soft, weight = 500); T("Draw", size = 12.sp, color = Ink.soft) }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) { T(n(b), size = 24.sp, weight = 500); T(if (who == Who.MASTERS) "Black wins" else "${g.black.name} wins", size = 12.sp, color = Ink.soft, lines = 1) }
     }
-    OddsBar(o ?: Odds(1 / 3f, 1 / 3f, 1 / 3f), 10, Modifier.fillMaxWidth().padding(top = 8.dp))
-    if (e != null) T("Stockfish ${e.score.text}, prefers ${pos.san(e.best)}", Modifier.padding(top = 8.dp), 12.sp, Ink.mute)
+    OddsBar(o ?: Odds(1 / 3f, 1 / 3f, 1 / 3f), 9, Modifier.fillMaxWidth().padding(top = 5.dp))
 }
 
 @Composable
@@ -194,7 +193,7 @@ private fun Predictor(g: Game, m: GameModel, pos: Position, spot: Spot, top: Lis
     val side: Player = if (pos.white) g.white else g.black
     val name = if (who == Who.MASTERS) "A grandmaster’s next move" else "${side.name}’s next move"
     if (pos.end != End.NONE) { Section(if (pos.end == End.CHECKMATE) "Checkmate" else "Stalemate", ""); return@Column }
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         T(name, Modifier.weight(1f), 15.sp, weight = 500, lines = 1)
         Tap(if (playing) "Stop" else "Play it out", "Let the most likely moves play on", 13.sp, top != null, true) { m.playOut() }
     }
@@ -203,21 +202,20 @@ private fun Predictor(g: Game, m: GameModel, pos: Position, spot: Spot, top: Lis
     for (i in 0 until (top?.size ?: 3)) {
         val c = top?.get(i)
         Rule(Modifier.padding(horizontal = 16.dp))
-        if (c == null) { Box(Modifier.height(66.dp)); continue }
-        Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Play ${c.san}", role = Role.Button) { m.play(c.move) }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+        if (c == null) { Box(Modifier.height(53.dp)); continue }
+        Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Play ${c.san}", role = Role.Button) { m.play(c.move) }.padding(horizontal = 16.dp, vertical = 5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                T(c.san, Modifier.width(82.dp), 18.sp, weight = 600, lines = 1)
-                Column(Modifier.weight(1f)) {
-                    Row { T(c.text, Modifier.weight(1f, false), 13.sp, Ink.soft, lines = 1); if (c.move == played) T("  played", size = 13.sp, color = Ink.gold) }
-                }
-                T(c.p.pct(), size = 21.sp, weight = 600)
+                T(c.san, Modifier.width(78.dp), 18.sp, weight = 600, lines = 1)
+                Row(Modifier.weight(1f)) { T(c.text, Modifier.weight(1f, false), 13.sp, Ink.soft, lines = 1); if (c.move == played) T("  played", size = 13.sp, color = Ink.gold) }
+                T(c.p.pct(), size = 20.sp, weight = 600)
             }
-            Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(82.dp)) { c.after?.let { OddsBar(it, 6, Modifier.width(66.dp)) } }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(78.dp)) { c.after?.let { OddsBar(it, 5, Modifier.width(62.dp)) } }
                 val a = c.after?.percents()
-                T(if (a == null) " " else "then ${a.first} · ${a.second} · ${a.third}" + (e?.moves?.get(c.move)?.let { "   Stockfish ${it.text}" } ?: ""), Modifier.weight(1f), 12.sp, Ink.soft, lines = 1)
+                T(a?.let { "${it.first} · ${it.second} · ${it.third}" } ?: " ", Modifier.padding(end = 10.dp), 12.sp, Ink.soft, lines = 1)
+                T(if (c.then.isEmpty()) "" else numbered(pos.play(c.move), c.then), Modifier.weight(1f), 12.sp, Ink.mute, lines = 1)
+                e?.moves?.get(c.move)?.let { T(it.text, Modifier.padding(start = 8.dp), 12.sp, Ink.mute) }
             }
-            T(if (c.then.isEmpty()) " " else numbered(pos.play(c.move), c.then), Modifier.padding(start = 82.dp, top = 2.dp), 12.sp, Ink.mute, lines = 1)
         }
     }
     if (played != null && r != null && top != null && top.none { it.move == played }) {
@@ -227,6 +225,7 @@ private fun Predictor(g: Game, m: GameModel, pos: Position, spot: Spot, top: Lis
             T((r.moves.firstOrNull { it.move == played }?.p ?: 0f).pct(), size = 21.sp, weight = 600)
         }
     }
+    if (e != null) { Rule(Modifier.padding(horizontal = 16.dp)); T("Stockfish ${e.score.text}, prefers ${pos.san(e.best)}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 12.sp, Ink.mute) }
     trap(pos, top, e)?.let { Rule(Modifier.padding(horizontal = 16.dp)); T(it, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13.sp, Ink.bad) }
 }
 

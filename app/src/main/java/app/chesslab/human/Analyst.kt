@@ -48,7 +48,10 @@ class Analyst(private val context: Context) {
 
     suspend fun read(who: Who, nodes: List<Node>): List<Reading> {
         val missing = nodes.filter { !readings.containsKey(key(who, it)) }
-        if (missing.isNotEmpty()) lock.withLock { open(who).read(missing.map { ask(who, it) }) }
+        if (missing.isNotEmpty()) lock.withLock {
+            val n = open(who); val t = System.nanoTime()
+            n.read(missing.map { ask(who, it) }).also { android.util.Log.i("chesslab", "$who: ${missing.size} positions in ${(System.nanoTime() - t) / 1_000_000} ms") }
+        }
             .forEachIndexed { i, r -> readings[key(who, missing[i])] = r }
         return nodes.map { readings.getValue(key(who, it)) }
     }

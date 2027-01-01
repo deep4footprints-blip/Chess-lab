@@ -138,7 +138,7 @@ private fun squareAt(o: Offset, sq: Float, flipped: Boolean): Int {
 private fun DrawScope.arrow(a: Offset, b: Offset, p: Float, sq: Float) {
     val v = b - a; val len = sqrt(v.x * v.x + v.y * v.y); if (len < 1f) return
     val u = v / len; val w = sq * (.07f + .13f * p); val head = sq * (.24f + .16f * p)
-    val c = Color(0xFFB8862B).copy(alpha = (.35f + .6f * p).coerceAtMost(.92f)); val neck = b - u * head
+    val c = Color(0xFFC2841A).copy(alpha = (.55f + .45f * p).coerceAtMost(.95f)); val neck = b - u * head
     drawLine(c, a + u * (sq * .22f), neck, w, StrokeCap.Butt)
     val n = Offset(-u.y, u.x) * (head * .62f)
     drawPath(Path().apply { moveTo(b.x, b.y); lineTo(neck.x + n.x, neck.y + n.y); lineTo(neck.x - n.x, neck.y - n.y); close() }, c)
