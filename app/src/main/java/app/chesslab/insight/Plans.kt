@@ -34,7 +34,7 @@ object Plans {
                 .55 + .4 * t.weight, squares = listOf(t.sq), serves = listOf({ q, m -> if (abs(q[m.from]) != P) covers(q, m, listOf(t.sq), 1.0) else 0.0 }, { q, m -> if (open && abs(q[m.from]) in R..Q && file(m.to) == file(t.sq)) .9 else 0.0 }, { q, m -> if (abs(q[m.from]) != P) covers(q, m, listOf(front), .5) else 0.0 }))
         }
         a.posts(w).firstOrNull { it.route.size in 1..3 && abs(p[it.from]) == N && it.weight >= .95 && c.knights.none { k -> a.posts(w).any { q -> q.from == k && q.to == k } } }?.let { t ->
-            add("outpost", true, "Bring the knight from ${sqName(t.from)} to ${sqName(t.to)}", "No $he pawn can ever chase it from there" + (if (c.pawnGuards(t.to) > 0) ", and a pawn protects it" else "") + ". A knight that cannot be moved often outweighs a rook.",
+            add("outpost", true, "Bring the knight from ${sqName(t.from)} to ${sqName(t.to)}", "No $he pawn can ever chase it from there" + (if (c.pawnGuards(t.to) > 0) ", and a pawn protects it. A knight like that can outweigh a rook." else ". It needs a piece to protect it there, so bring one along."),
                 "The route is ${(listOf(t.from) + t.route).joinToString("–") { sqName(it) }}. Before you start, see which $he piece could be exchanged for it on arrival, and remove that piece first if you can.", .5 + .45 * t.weight, arrows = arrows(t.from, t.route), squares = listOf(t.to), goal = moves(intArrayOf(N), listOf(t.to)),
                 serves = listOf(moves(intArrayOf(N), t.route), { q, m -> if (abs(q[m.to]) in N..B && m.to !in c.pawns && q.hits(m.to).contains(t.to)) .7 else 0.0 }))
         }

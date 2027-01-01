@@ -25,7 +25,7 @@ adb shell am start -W -n $P/app.chesslab.MainActivity; sleep 6; shot 01-home
 open thibault; sleep 15; shot 02-username
 open "https://lichess.org/${GAME:-4dH72B3d}"; sleep 4; shot 03-summary-loading
 sleep 60; shot 04-summary; adb shell input swipe 540 1900 540 700 400; sleep 2; shot 05-summary-more; adb shell dumpsys meminfo $P | grep "TOTAL PSS" > shots/mem.txt
-tap "Review guide"; sleep 1; shot 06-running; sleep 5; shot 07-your-move; tap "Hint"; sleep 1; shot 08-hint
+tap "Moves ·"; sleep 1; shot 06-running; sleep 5; shot 07-your-move; tap "Hint"; sleep 1; shot 08-hint
 tap "Show me"; sleep 2; shot 09-why; tap "^It "; sleep 2; shot 10-answer
 adb shell input swipe 540 2000 540 1500 300; sleep 1; shot 11-answer-more; tap "Play the right line"; sleep 4; shot 12-line
 tap "Next moment"; sleep 6
@@ -45,5 +45,27 @@ for i in 2 3 4 5 6 7 8; do tap "Show me"; sleep 2; [ $i = 3 ] && shot 13c-why; t
 tap "Back to summary"; sleep 1; tap "Explore"; sleep 8; shot 15-explore
 for i in 1 2 3 4; do tap "›"; done; sleep 6; shot 16-explore-move; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
 open "https://lichess.org/${GAME:-4dH72B3d}"; sleep 5; shot 17-reopened
+# The position exercise: answer the first one question by question, skip through the rest
+square() { # taps a board square
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null
+  adb shell input tap $(python3 - "$1" <<'PY'
+import re,sys
+x=open('/tmp/u.xml',encoding='utf8').read(); n=[n for n in re.findall(r'<node [^>]*>',x) if 'Chess board' in n][0]
+a,t,c,d=map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',n)[1])); q=(c-a)/8; s=sys.argv[1]
+print(int(a+(ord(s[0])-97+.5)*q),int(t+(8-int(s[1])+.5)*q))
+PY
+); }
+down() { adb shell input swipe 540 2050 540 1450 400; sleep 1; }
+tap "Positions ·"; sleep 1; shot 20-look; sleep 22; shot 21-verdict
+tap "The position is level"; sleep 1; shot 22-verdict-answer; tap "Next question"; sleep 1
+for sq in d5 d6 e5 d4; do square $sq; sleep 1; done; shot 23-weak; tap "Check"; sleep 1; shot 24-weak-answer; tap "Next question"; sleep 1; shot 25-piece
+for sq in b1 c8 a8 a1 f1 b8 c3 f6 h8; do square $sq; done; sleep 1; shot 26-piece-answer
+tap "Next question" || tap "The full picture"; sleep 1; shot 27-plan
+adb shell input tap 540 1750; sleep 1; shot 28-plan-answer; tap "Show it on the board"; sleep 6; shot 29-plan-line; sleep 8
+tap "Next question" || tap "The full picture"; sleep 1; shot 30-defence; tap "Skip to the full picture"; sleep 1; shot 31-full
+for i in 2 3 4 5 6; do down; down; shot 31-full-$i; done
+tap "Next position"; sleep 20; shot 32-next
+for i in 1 2 3 4; do tap "Skip to the full picture"; sleep 1; shot 33-full-$i; tap "See how you did" && break; tap "Next position"; sleep 18; done; sleep 1; shot 34-score
+tap "Back to summary"; sleep 1; tap "Explore"; sleep 6; down; tap "Explain this position"; sleep 20; shot 35-here; adb shell input keyevent 4; sleep 2; shot 36-back
 adb logcat -d | grep -iE "AndroidRuntime|FATAL|chesslab|onnx" | tail -3000 > shots/log.txt
 exit 0

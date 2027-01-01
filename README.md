@@ -10,9 +10,20 @@ Open one of your Lichess games and see, at every move, what a human would probab
 - **Predict as** two grandmasters (the default) or the two players, by their Lichess ratings.
 - **Summary** when a game opens: what happened, where it turned, accuracy, mistakes, thinking time.
 - **Review guide:** fast-forwards to each critical moment of both sides. You play the move you think was right, then say what it does, then see the answer with the line that proves it.
+- **Positions:** the quiet turning points of the game. You judge who is better, mark the weak points and the worst piece, choose the plan and the defence, then read the full explanation. Explore can explain any position the same way.
 - **Move sounds**, made from scratch by `tools/sounds/make.py`.
 
-No move chance or win chance comes from a chess engine. Stockfish has two other jobs: it can be shown beside them (and switched off), and it is the referee in the review, deciding which move was right.
+No move chance or win chance comes from a chess engine. Stockfish has other jobs: it can be shown beside them (and switched off), it is the referee in the review, and it checks the plans when a position is explained.
+
+## How a position is explained
+
+The order follows how grandmasters describe their own thinking (Aagaard: weaknesses, worst piece, the opponent's idea; Steinitz: an advantage that fades must be used, one that lasts can be nursed).
+
+- `insight/Anatomy.kt` reads facts off the board: weak pawns, holes, outposts and safe routes to them, king cover, space, files, pawn breaks.
+- `insight/Structures.kt` knows 20+ pawn structures, with plans in attack and defence for both sides. `insight/Plans.kt` adds plans that come from the position itself.
+- `insight/Reader.kt` tests every plan against what strong play does: three Stockfish lines, and the grandmaster network playing on from its three likeliest moves. Plans those lines follow come first, with the line as proof. A plan they never start is labelled so. Pawn breaks are checked for timing.
+- The worst piece comes from what Stockfish says each piece is worth on its square, together with a reason that can be seen on the board.
+- Advice on trades takes the pieces off for both sides and asks again. It is shown only when the network and Stockfish agree.
 
 ## How the review works
 

@@ -171,7 +171,7 @@ class Anatomy(val p: Position) {
             val t = abs(p[from]); val seen = HashMap<Int, List<Int>>(); seen[from] = emptyList(); var edge = listOf(from)
             for (step in 1..3) {
                 val next = ArrayList<Int>()
-                for (a in edge) for (b in reach(t, a, from, w)) if (b !in seen) { seen[b] = seen.getValue(a) + b; next += b }
+                for (a in edge) for (b in reach(t, a, from, w)) if (b !in seen && (p.attackers(b, !w).isEmpty() || p.attackers(b, w).any { it != from })) { seen[b] = seen.getValue(a) + b; next += b }
                 edge = next
             }
             for ((s, way) in seen) {

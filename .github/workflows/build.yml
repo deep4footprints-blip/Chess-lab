@@ -82,4 +82,4 @@ jobs:
         run: |
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest chess-lab.apk --target "$GITHUB_SHA" --title "Chess Lab 2" \
-            --notes "Build ${GITHUB_SHA::7}. Human move and win chances, on your phone. Installs over the old app."
+            --notes "Build ${GITHUB_SHA::7}. Human move and win chances, game review, and positions explained, on your phone. Installs over the old app."
