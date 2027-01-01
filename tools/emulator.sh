@@ -18,7 +18,11 @@ PY
     [ -s /tmp/xy ] && { adb shell input tap $(cat /tmp/xy); return; }
   done; echo "not found: $1"
 }
-open() { open oldpaths; sleep 15; shot 02-username
+open() { adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$1" -n $P/app.chesslab.MainActivity; }
+top() { for _ in 1 2 3; do adb shell input swipe 540 1650 540 2300 150; done; sleep 1; }
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -W -n $P/app.chesslab.MainActivity; sleep 6; shot 01-home
+open oldpaths; sleep 15; shot 02-username
 open "https://lichess.org/${GAME:-4dH72B3d}"; sleep 20; shot 03-start; adb shell dumpsys meminfo $P | grep TOTAL > shots/mem.txt
 for i in $(seq 1 20); do tap "›"; done; sleep 12; shot 04-move20
 adb shell input swipe 540 2100 540 1300 400; sleep 2; shot 05-scrolled
