@@ -175,7 +175,8 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
     fun setSound(on: Boolean) { lab.store.sound = on; sound.value = on; if (on) lab.sounds.play(Sound.MOVE) }
 
     fun explore(ply: Int? = null) { stop(); if (ply != null) spot.value = Spot(ply); page.value = Page.EXPLORE }
-    fun summary() { stop(); page.value = Page.SUMMARY }
+    /** Leaves any side line behind, so that Explore opens on the game itself. */
+    fun summary() { back(); page.value = Page.SUMMARY }
 
     // ---- the review guide
 
