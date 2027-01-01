@@ -59,6 +59,11 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk chess-lab.apk; ls -la *.apk
           for f in lib/arm64-v8a/libstockfish.so lib/arm64-v8a/libonnxruntime.so assets/models/players.onnx assets/models/masters.onnx; do unzip -l chess-lab.apk | grep -q "$f" || { echo "$f missing"; exit 1; }; done
 
+      - name: Let the emulator use hardware virtualisation
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Run the app on an emulator
         if: github.ref != 'refs/heads/main'
         uses: reactivecircus/android-emulator-runner@v2

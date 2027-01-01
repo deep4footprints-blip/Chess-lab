@@ -12,11 +12,13 @@ from pathlib import Path
 
 import chess
 import numpy as np
+import onnx
 import onnxruntime as ort
 import torch
 import torch.nn.functional as F
 from huggingface_hub import hf_hub_download
 from onnxruntime.quantization import QuantType, quantize_dynamic
+from onnx import TensorProto, helper, numpy_helper
 from torch import nn
 
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
@@ -198,6 +200,26 @@ def board_of(moves):
     return b
 
 
+def store_small(src, dst):
+    """Weights are kept as 8-bit numbers with one scale per column and turned back into ordinary floats when
+    the app loads the network; all arithmetic then runs at full precision. Same download size as int8
+    arithmetic, slower, but without its error."""
+    g = onnx.load(str(src)); keep = []
+    nodes = []
+    for t in g.graph.initializer:
+        a = numpy_helper.to_array(t)
+        if a.dtype != np.float32 or a.ndim != 2 or a.size < 50_000:
+            keep.append(t); continue
+        scale = np.maximum(np.abs(a).max(0, keepdims=True), 1e-12) / 127
+        q = np.clip(np.round(a / scale), -127, 127).astype(np.int8)
+        keep += [numpy_helper.from_array(q, t.name + "_q"), numpy_helper.from_array(scale.astype(np.float32), t.name + "_s")]
+        nodes += [helper.make_node("Cast", [t.name + "_q"], [t.name + "_f"], to=TensorProto.FLOAT),
+                  helper.make_node("Mul", [t.name + "_f", t.name + "_s"], [t.name])]
+    old = list(g.graph.node); del g.graph.node[:]; g.graph.node.extend(nodes + old)
+    del g.graph.initializer[:]; g.graph.initializer.extend(keep)
+    onnx.checker.check_model(g); onnx.save(g, str(dst))
+
+
 def main():
     print(next((l for l in open("/proc/cpuinfo") if "model name" in l), ""), "vnni" in open("/proc/cpuinfo").read())
     report, golden = {}, {}
@@ -222,12 +244,15 @@ def main():
                               output_names=["policy", "wdl"], opset_version=17, do_constant_folding=True,
                               dynamic_axes={k: {0: "n"} for k in names + ["policy", "wdl"]}, dynamo=False)
         small = OUT / f"{name}.onnx"
-        # Unsigned weights: with signed ones, x86 chips without VNNI overflow inside the multiply and the
-        # answers fall apart. Unsigned is exact on every chip, the phone's included.
-        quantize_dynamic(str(big), str(small), op_types_to_quantize=["MatMul"], per_channel=True,
-                         weight_type=QuantType.QUInt8, extra_options={"MatMulConstBOnly": True})
-        r = dict(source_sha256=h, mb_fp32=big.stat().st_size / 1e6, mb_int8=small.stat().st_size / 1e6, sha256=sha(small))
-        for tag, path in (("fp32", big), ("int8", small)):
+        if name == "players":
+            # 8-bit arithmetic: about 4x faster and within a point of the original. Unsigned weights, because with
+            # signed ones x86 chips without VNNI overflow inside the multiply and the answers fall apart.
+            quantize_dynamic(str(big), str(small), op_types_to_quantize=["MatMul"], per_channel=True,
+                             weight_type=QuantType.QUInt8, extra_options={"MatMulConstBOnly": True})
+        else:
+            store_small(big, small)  # 8-bit arithmetic moved this one's win chances by up to 15 points
+        r = dict(source_sha256=h, mb_fp32=big.stat().st_size / 1e6, mb_phone=small.stat().st_size / 1e6, sha256=sha(small))
+        for tag, path in (("fp32", big), ("phone", small)):
             s = session(path); P, V = run(s, feed, 1)
             got = [read(b, P[i], V[i], index) for i, (b, _, _) in enumerate(items)]
             r[tag] = dict(
@@ -237,7 +262,7 @@ def main():
             one = {k: v[2:3] for k, v in feed.items()}; s.run(None, one); t = time.time()
             for _ in range(5): s.run(None, one)
             r[tag]["ms"] = (time.time() - t) * 200
-        assert r["int8"]["max_wdl_diff"] < 0.08 and r["int8"]["same_top"] >= len(items) - 1, r
+        assert r["phone"]["max_wdl_diff"] < (0.05 if name == "players" else 0.02) and r["phone"]["same_top"] >= len(items) - 1, r
         report[name] = r
         golden[name] = [dict(name=n, moves=mv, white=w, black=k,
                              top=[[u, round(float(x), 5)] for u, x in sorted(q[0].items(), key=lambda z: -z[1])[:5]],
