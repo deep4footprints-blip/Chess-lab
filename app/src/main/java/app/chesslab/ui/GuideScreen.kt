@@ -157,7 +157,7 @@ private fun Done(m: GameModel, guide: Guide) = Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Do it again", role = Role.Button) { m.revisit(i) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     T(Why.line(p, k.best.moves.take(1)), size = 16.sp, weight = 600)
-                    val said = Why.reasons(p, k.best, g.moves.getOrNull(k.ply - 1), k.ply > 0 && g.positions[k.ply - 1].isCapture(g.moves[k.ply - 1]), k.threat, k.played.takeIf { k.turn != Turn.FOUND }).firstOrNull()?.kind?.claim
+                    val said = Why.reasons(p, k.best, g.moves.getOrNull(k.ply - 1), k.ply > 0 && g.positions[k.ply - 1].isCapture(g.moves[k.ply - 1]), k.threat, k.played.takeIf { k.turn != Turn.FOUND }, k.cost).firstOrNull()?.kind?.claim
                     T(listOfNotNull(said, if (k.turn == Turn.FOUND) "found in the game" else "played: ${p.san(g.moves[k.ply])}").joinToString(", "), size = 13.sp, color = Ink.soft)
                 }
                 T(if (r == null) "skipped" else if (r.found) "Found" else "Missed", size = 13.sp, color = if (r?.found == true) Ink.good else Ink.bad)

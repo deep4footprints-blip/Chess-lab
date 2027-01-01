@@ -33,7 +33,7 @@ class ReviewTest {
 
     @Test fun countsMaterialOnlyWhenItSettles() {
         val p = Position.fromFen("4k3/8/2p5/3p4/8/2N5/3R4/4K3 w - - 0 1")
-        assertEquals("knight takes pawn, pawn takes back", -2, Why.haul(p, line(p, "Nxd5 cxd5 Rxd5").moves.take(2), true).net)
+        assertEquals("cut off in the middle of an exchange, so nothing is decided yet", 0, Why.haul(p, line(p, "Nxd5 cxd5 Rxd5").moves.take(2), true).net)
         val t = Why.haul(p, line(p, "Nxd5 cxd5 Rxd5 Ke7 Ke2").moves, true); assertEquals(-1, t.net); assertEquals(listOf(2), t.lost)
         assertEquals("the exchange (a rook for a knight)", Why.goods(listOf(4), listOf(2))); assertEquals("a queen and two pawns", Why.goods(listOf(5, 1, 1), emptyList()))
     }
@@ -81,7 +81,7 @@ class ReviewTest {
             assertTrue(r.moments.size <= Reviewer.MOST)
             for (k in r.moments) {
                 val p = g.positions[k.ply]; val prev = g.moves.getOrNull(k.ply - 1); val took = prev != null && g.positions[k.ply - 1].isCapture(prev)
-                val why = Why.reasons(p, k.best, prev, took, k.threat, k.played.takeIf { k.turn != Turn.FOUND }); val o = Why.options(p, k.best, why, k.threat, k.ply); all++; if (o.isNotEmpty()) asked++
+                val why = Why.reasons(p, k.best, prev, took, k.threat, k.played.takeIf { k.turn != Turn.FOUND }, k.cost); val o = Why.options(p, k.best, why, k.threat, k.ply); all++; if (o.isNotEmpty()) asked++
                 println("  ${k.turn} ${Why.line(p, listOf(g.moves[k.ply]))} (${k.played.score.text}) best ${p.san(k.best.moves[0])} (${k.best.score.text}) cost ${k.cost.toInt()}   ${p.fen()}")
                 why.forEach { println("      ${it.kind}: ${it.text}") }
                 println("      fault: " + Why.fault(p, k.played, k.best, k.threat, true)); println("      ask: " + o.joinToString(" / ") { it.claim })

@@ -29,8 +29,17 @@ tap "Review guide"; sleep 1; shot 06-running; sleep 5; shot 07-your-move; tap "H
 tap "Show me"; sleep 2; shot 09-why; tap "It "; sleep 2; shot 10-answer
 adb shell input swipe 540 2000 540 1500 300; sleep 1; shot 11-answer-more; tap "Play the right line"; sleep 4; shot 12-line
 tap "Next moment"; sleep 6
-# play the game's own move, which is the mistake: read it from the list in the app's log
-G=$(adb logcat -d | grep -o "guide-move [0-9 ]*" | tail -1 | cut -d" " -f2-); set -- $G; adb shell input tap $1 $2; sleep 1; adb shell input tap $3 $4; sleep 4; shot 13-missed
+# Play the game's own move, which is the mistake. The app's log says which position this is.
+PLY=$(adb logcat -d | grep -o "guide-ply [0-9]*" | tail -1 | cut -d" " -f2); adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null
+python3 - "$PLY" > /tmp/mv <<'PY'
+import re,sys
+U="d2d4 g8f6 c1f4 d7d5 g1f3 b8c6 e2e3 c8g4 h2h3 g4h5 c2c4 e7e6 d1a4 f6e4 c4c5 f8e7 f3e5 e8g8 g2g4 h5g6 h3h4 c6e5 d4e5 e4c5 a4d4 g6e4 h1h2 c7c6 b1d2 h7h6 b2b4 c5a4 a2a3 e7h4 f1d3 d8b6 d4b6 a7b6 d3e4 d5e4 h2h4 a4c3 g4g5 c6c5 g5h6 g7h6 f4h6 f8c8 d2c4 a8a6 c4d6 c8c7 d6e8 c7c8 e8f6 g8h8 h6f8".split()
+x=open('/tmp/u.xml',encoding='utf8').read(); n=[n for n in re.findall(r'<node [^>]*>',x) if 'Chess board' in n][0]
+a,t,c,d=map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',n)[1])); q=(c-a)/8; m=U[int(sys.argv[1])]
+for s in (m[:2],m[2:4]): print(int(a+(ord(s[0])-97+.5)*q),int(t+(8-int(s[1])+.5)*q))
+PY
+while read -r X Y; do adb shell input tap $X $Y </dev/null; sleep 1; done < /tmp/mv
+sleep 4; shot 13-missed
 tap "Try again"; sleep 1; for i in $(seq 1 9); do tap "Show me"; sleep 2; tap "It "; sleep 2; tap "See how you did" ; tap "Next moment"; sleep 5; done; shot 14-done
 tap "Back to summary"; sleep 1; tap "Explore"; sleep 8; shot 15-explore
 for i in 1 2 3 4; do tap "›"; done; sleep 6; shot 16-explore-move; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2

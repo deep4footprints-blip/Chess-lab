@@ -195,6 +195,7 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
             val gap = (2400L / (to - from).coerceAtLeast(1)).coerceIn(50, 320)
             delay(350)
             for (p in from + 1..to) { show(Spot(p), if (gap >= 110 || p == to) 1f else 0f); delay(if (p == to) 250 else gap) }
+            android.util.Log.i("chesslab", "guide-ply $to")
             guide.update { it?.copy(stage = Stage.MOVE) }
         }
     }
@@ -227,7 +228,7 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
     private fun ask(line: Line, g: Guide) {
         val k = g.moment; val p = game.positions[k.ply]
         val prev = game.moves.getOrNull(k.ply - 1); val took = prev != null && game.positions[k.ply - 1].isCapture(prev)
-        val why = Why.reasons(p, line, prev, took, k.threat, k.played.takeIf { k.turn != Turn.FOUND })
+        val why = Why.reasons(p, line, prev, took, k.threat, k.played.takeIf { k.turn != Turn.FOUND }, k.cost)
         val options = Why.options(p, line, why, k.threat, k.ply)
         val next = g.copy(stage = if (options.isEmpty()) Stage.ANSWER else Stage.WHY, answer = line, reasons = why, options = options, note = null)
         guide.value = if (options.isEmpty()) next.copy(results = next.results + (g.at to Result(!g.gaveUp && !g.hint && g.tries == 1, null))) else next

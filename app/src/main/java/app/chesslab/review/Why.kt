@@ -18,6 +18,7 @@ enum class Kind(val claim: String) {
     BACK("It takes back what was just captured"),
     WIN("It wins material"),
     STOP("It stops a threat"),
+    DRAW("It forces a draw"),
     SAFE("It avoids losing material"),
     PAWN("It gets a passed pawn moving"),
     KING("It makes the king safer"),
@@ -117,9 +118,9 @@ object Why {
     /**
      * Everything that can be shown about [best], strongest first.
      * [prev] is the move before it, [threat] is what the opponent would do if given a free move,
-     * [played] is the line that follows the game move.
+     * [played] is the line that follows the game move, and [cost] what that move gave away (0 to 100).
      */
-    fun reasons(p: Position, best: Line, prev: Move?, prevWasCapture: Boolean, threat: Line?, played: Line?): List<Reason> {
+    fun reasons(p: Position, best: Line, prev: Move?, prevWasCapture: Boolean, threat: Line?, played: Line?, cost: Double = 0.0): List<Reason> {
         val w = p.white; val m = best.moves[0]; val san = p.san(m); val n = p.play(m); val out = ArrayList<Reason>()
         val h = haul(p, best.moves, w)
         mate(best, w)?.let { k -> out += Reason(Kind.MATE, "$san forces checkmate ${times(k)}: ${line(p, best.moves.take(minOf(2 * k - 1, 9)))}.") }
@@ -128,13 +129,21 @@ object Why {
         }
         val backed = out.any { it.kind == Kind.BACK }
         if (h.net >= 1 && !backed) out += Reason(Kind.WIN, "$san wins ${goods(h.won, h.lost)}: ${line(p, best.moves.take(h.plies.coerceAtLeast(1)))}." + (trick(p, best.moves, h)?.let { " $it" } ?: ""))
-        val stop = danger(p, threat)
-        if (stop != null && h.net >= 0 && best.moves.getOrNull(1) != threat?.moves?.get(0)) out += Reason(Kind.STOP, "$stop $san deals with it.")
-        if (played != null && played.moves[0] != m) {
+        val stop = danger(p, threat); val scare = if (stop != null) haul(p.pass()!!, threat!!.moves, !w, 8).net else 0
+        if (stop != null && h.net >= -1 && best.moves.getOrNull(1) != threat?.moves?.get(0)) out += Reason(Kind.STOP, "$stop $san deals with it.")
+        val me = abs(p[m.from]); val foes = p.attackers(m.from, !w)
+        val loose = me in N..Q && foes.isNotEmpty() && (p.attackers(m.from, w).isEmpty() || foes.minOf { VALUE[abs(p[it])].let { v -> if (v == 0) 99 else v } } < VALUE[me])
+        val punish = played?.moves?.getOrNull(1)
+        if (loose && h.net >= -1 && best.moves.getOrNull(1)?.to != m.to) out += Reason(Kind.SAFE, "$san saves the ${NAME[me]}, which was under attack from the ${piece(p[foes.minByOrNull { value(p[it]) }!!])} on ${sqName(foes.minByOrNull { value(p[it]) }!!)}.")
+        else if (played != null && played.moves[0] != m) {
             val bad = haul(p, played.moves, w)
-            if (bad.net <= -1 && h.net > bad.net && h.net >= 0 && mate(best, w) == null) out += Reason(Kind.SAFE, "$san avoids a loss. The game move gives away ${goods(bad.lost, bad.won)}.")
+            if (bad.net <= -1 && h.net - bad.net >= 1 && h.net >= -1 && mate(best, w) == null) out += Reason(Kind.SAFE, "$san avoids a loss. The game move gives away ${goods(bad.lost, bad.won)}.")
         }
-        val me = abs(p[m.from])
+        // The reply that punishes the game move no longer works, because its square is now covered.
+        if (stop == null && punish != null && cost >= 7 && !p.play(played.moves[0]).isCapture(punish) && p.attackers(punish.to, w).isEmpty() && n.attackers(punish.to, w).isNotEmpty())
+            out += Reason(Kind.STOP, "$san guards ${sqName(punish.to)} and keeps out ${line(p.play(played.moves[0]), listOf(punish))}, the reply that makes ${p.san(played.moves[0])} a mistake.")
+        val checks = best.moves.take(7).let { l -> var q = p; l.filterIndexed { i, x -> q = q.play(x); i % 2 == 0 && !q.inCheck }.isEmpty() && l.size >= 5 }
+        if (checks && best.score.cp != null && abs(best.score.cp) <= 20) out += Reason(Kind.DRAW, "$san forces a draw by perpetual check: ${line(p, best.moves.take(5))}.")
         val own = (0..63).filter { n[it] == (if (w) P else -P) && passed(n, it) }
         if (me == P && m.to in own) out += Reason(Kind.PAWN, if (p[m.from] != 0 && passed(p, m.from)) "$san pushes the passed pawn. No enemy pawn can stop it any more." else "$san creates a passed pawn on ${sqName(m.to)}.")
         if (me == K && abs(m.to - m.from) == 2) out += Reason(Kind.KING, "$san gets the king out of the centre and brings the rook into play.")
@@ -151,7 +160,10 @@ object Why {
             }
         }
         if (me == P && m.to in intArrayOf(27, 28, 35, 36) && !p.isCapture(m)) out += Reason(Kind.CENTRE, "$san takes space in the centre" + (n.hits(m.to).firstOrNull { n[it] == (if (w) -P else P) }?.let { " and challenges the pawn on ${sqName(it)}." } ?: "."))
-        return out.sortedBy { it.kind.ordinal }
+        // A threat bigger than the gain is the better explanation of the move.
+        val kept = out.distinctBy { it.kind }.sortedBy { if (it.kind == Kind.STOP && scare > h.net && mate(best, w) == null && !backed) 0 else it.kind.ordinal + 1 }
+        // "A better square" does not explain why everything else throws the game away.
+        return if (cost >= 12 && kept.isNotEmpty() && kept[0].kind >= Kind.PAWN && me != K) emptyList() else kept
     }
 
     private fun near(p: Position, k: Int, byWhite: Boolean) = (0..63).count { s -> p[s] != 0 && (p[s] > 0) == byWhite && p.hits(s).any { maxOf(abs((it and 7) - (k and 7)), abs((it shr 3) - (k shr 3))) <= 1 } }
@@ -172,6 +184,12 @@ object Why {
         return if (h.net >= 2) "$who was threatening $san, winning ${goods(h.won, h.lost)}." else null
     }
 
+    private val STANDING = arrayOf("a losing position", "a clearly worse position", "a slightly worse position", "a level position", "a slightly better position", "a clearly better position", "a winning position")
+    private fun standing(cp: Int?, mate: Int?, w: Boolean): Int {
+        val v = (mate?.let { if (it > 0) 9999 else -9999 } ?: cp ?: 0) * if (w) 1 else -1
+        return when { v >= 300 -> 3; v >= 120 -> 2; v >= 50 -> 1; v > -50 -> 0; v > -120 -> -1; v > -300 -> -2; else -> -3 }
+    }
+
     /** What is wrong with a move, given the line that punishes it. Never names the better move unless [reveal]. */
     fun fault(p: Position, bad: Line, best: Line, threat: Line?, reveal: Boolean): String {
         val w = p.white; val m = bad.moves[0]; val san = p.san(m); val n = p.play(m); val rest = bad.moves.drop(1)
@@ -180,9 +198,9 @@ object Why {
         if (b.net <= -1 && b.net < g.net && rest.isNotEmpty()) return "$san loses ${goods(b.lost, b.won)}: ${line(n, rest.take((b.plies - 1).coerceAtLeast(1)))}."
         mate(best, w)?.let { k -> return if (reveal) "$san lets the king off. ${p.san(best.moves[0])} was checkmate ${times(k)}." else "$san misses a forced checkmate." }
         if (g.net >= 1 && g.net > b.net) return if (reveal) "$san misses the chance to win ${goods(g.won, g.lost)}." else "$san misses a chance to win material."
-        danger(p, threat)?.let { return "$san does nothing about the threat. $it" }
-        if (rest.isEmpty()) return "$san gives up ground without a fight."
-        return "$san loses nothing at once, but after ${line(n, rest.take(1))} ${side(w)} is worse off."
+        if (rest.isNotEmpty() && rest[0] == threat?.moves?.firstOrNull()) danger(p, threat)?.let { return "$san does nothing about the threat. $it" }
+        val was = standing(best.score.cp, best.score.mate, w); val now = standing(bad.score.cp, bad.score.mate, w); val proof = if (rest.isEmpty()) "." else ": ${line(n, rest.take(3))}."
+        return if (was != now) "$san turns ${STANDING[was + 3]} into ${STANDING[now + 3]}$proof" else "$san makes the task harder$proof"
     }
 
     /**
@@ -195,7 +213,7 @@ object Why {
         val arguable = reasons.map { it.kind }.toMutableSet()
         if (haul(p, best.moves, w).net >= 1) { arguable += Kind.WIN; arguable += Kind.SAFE }
         if (danger(p, threat) != null || p.inCheck) { arguable += Kind.STOP; arguable += Kind.SAFE }
-        if (right == Kind.STOP || right == Kind.SAFE || right == Kind.BACK) { arguable += Kind.STOP; arguable += Kind.SAFE; arguable += Kind.BACK; arguable += Kind.WIN }
+        if (right == Kind.STOP || right == Kind.SAFE || right == Kind.BACK || right == Kind.DRAW) { arguable += Kind.STOP; arguable += Kind.SAFE; arguable += Kind.BACK; arguable += Kind.WIN }
         if (me == K || p.inCheck) arguable += Kind.KING
         if (me != P && !p.isCapture(m) && n.hits(m.to).size > p.hits(m.from).size) arguable += Kind.ACTIVE
         if (me == P || (m.to and 7) in 2..5 && (m.to shr 3) in 2..5) arguable += Kind.CENTRE
