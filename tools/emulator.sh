@@ -16,7 +16,7 @@ for n in re.findall(r'<node [^>]*>',x):
         a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',n)[1])));print((a[0]+a[2])//2,(a[1]+a[3])//2);break
 PY
     [ -s /tmp/xy ] && { adb shell input tap $(cat /tmp/xy); return; }
-  done; echo "not found: $1"
+  done; echo "not found: $1"; return 1
 }
 open() { adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$1" -n $P/app.chesslab.MainActivity; }
 top() { for _ in 1 2 3; do adb shell input swipe 540 1650 540 2300 150; done; sleep 1; }
@@ -41,7 +41,7 @@ PY
 while read -r X Y; do adb shell input tap $X $Y </dev/null; sleep 1; done < /tmp/mv
 sleep 4; shot 13-missed
 tap "Try again"; sleep 1; shot 13b-again
-for i in 2 3 4 5 6 7; do tap "Show me"; sleep 2; [ $i = 3 ] && shot 13c-why; tap "^It "; sleep 2; [ $i = 3 ] && shot 13d-answer; if [ $i = 7 ]; then tap "See how you did"; else tap "Next moment"; fi; sleep 4; done; shot 14-done
+for i in 2 3 4 5 6 7 8; do tap "Show me"; sleep 2; [ $i = 3 ] && shot 13c-why; tap "^It "; sleep 2; shot 13d-answer-$i; tap "Next moment" || { tap "See how you did"; break; }; sleep 4; done; sleep 2; shot 14-done
 tap "Back to summary"; sleep 1; tap "Explore"; sleep 8; shot 15-explore
 for i in 1 2 3 4; do tap "›"; done; sleep 6; shot 16-explore-move; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
 open "https://lichess.org/${GAME:-4dH72B3d}"; sleep 5; shot 17-reopened

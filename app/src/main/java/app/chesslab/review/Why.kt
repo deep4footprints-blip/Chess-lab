@@ -85,6 +85,13 @@ object Why {
         return if (won.isEmpty()) "material" else if (lost.isEmpty()) list(won) else "${list(won)} for ${list(lost)}"
     }
 
+    /** A piece taken on a guarded square begs the question: why not take back? Answers it from the engine's own reply. */
+    private fun untaken(p: Position, line: List<Move>, haul: Haul): String? {
+        if (haul.plies != 1 || line.size < 2 || !p.isCapture(line[0])) return null
+        val n = p.play(line[0]); if (n.legalMoves.none { it.to == line[0].to }) return null
+        return "Taking back is not ${if (n.white) "White" else "Black"}’s best: the engine prefers ${line(n, line.subList(1, 2))}."
+    }
+
     /** Names the trick when the moved piece itself does the damage later in the line. */
     private fun trick(p: Position, line: List<Move>, haul: Haul): String? {
         val m = line[0]; val n = p.play(m); val w = p.white; val me = abs(n[m.to])
@@ -128,7 +135,7 @@ object Why {
             val t = p[m.to]; out += Reason(Kind.BACK, "$san takes back on ${sqName(m.to)}. " + if (played != null && haul(p, played.moves, w).net < h.net) "Without it, ${side(w)} is simply a ${piece(t)} down." else "It restores the material.")
         }
         val backed = out.any { it.kind == Kind.BACK }
-        if (h.net >= 1 && !backed) out += Reason(Kind.WIN, "$san wins ${goods(h.won, h.lost)}: ${line(p, best.moves.take(h.plies.coerceAtLeast(1)))}." + (trick(p, best.moves, h)?.let { " $it" } ?: ""))
+        if (h.net >= 1 && !backed) out += Reason(Kind.WIN, "$san wins ${goods(h.won, h.lost)}: ${line(p, best.moves.take(h.plies.coerceAtLeast(1)))}." + ((trick(p, best.moves, h) ?: untaken(p, best.moves, h))?.let { " $it" } ?: ""))
         val stop = danger(p, threat); val scare = if (stop != null) haul(p.pass()!!, threat!!.moves, !w, 8).net else 0
         if (stop != null && h.net >= -1 && best.moves.getOrNull(1) != threat?.moves?.get(0)) out += Reason(Kind.STOP, "$stop $san deals with it.")
         val me = abs(p[m.from]); val foes = p.attackers(m.from, !w)

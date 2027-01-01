@@ -38,6 +38,12 @@ class ReviewTest {
         assertEquals("the exchange (a rook for a knight)", Why.goods(listOf(4), listOf(2))); assertEquals("a queen and two pawns", Why.goods(listOf(5, 1, 1), emptyList()))
     }
 
+    @Test fun saysWhyAGuardedPieceCouldBeTaken() {
+        val p = Position.fromFen("4k3/8/2p5/3p4/8/2N5/3R4/4K3 w - - 0 1")
+        val r = Why.reasons(p, line(p, "Nxd5 Kf7 Nf4", 300), null, false, null, null).first { it.kind == Kind.WIN }
+        assertTrue(r.text, r.text.endsWith("1.Nxd5. Taking back is not Black’s best: the engine prefers 1…Kf7."))
+    }
+
     @Test fun namesAFork() {
         val p = Position.fromFen("r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1"); val b = line(p, "Nc7+ Kd7 Nxa8 Kc8 Ke2", 300)
         val r = Why.reasons(p, b, null, false, null, null).first()
