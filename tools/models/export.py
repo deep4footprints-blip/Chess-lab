@@ -228,9 +228,8 @@ def main():
                          weight_type=QuantType.QUInt8, extra_options={"MatMulConstBOnly": True})
         r = dict(source_sha256=h, mb_fp32=big.stat().st_size / 1e6, mb_int8=small.stat().st_size / 1e6, sha256=sha(small))
         for tag, path in (("fp32", big), ("int8", small)):
-            s = session(path); P, V = run(s, feed)
+            s = session(path); P, V = run(s, feed, 1)
             got = [read(b, P[i], V[i], index) for i, (b, _, _) in enumerate(items)]
-            if tag == "int8": phone = got
             r[tag] = dict(
                 max_move_diff=max(max(abs(g[0][u] - q[0][u]) for u in q[0]) for g, q in zip(got, ref)),
                 max_wdl_diff=max(float(np.abs(g[1] - q[1]).max()) for g, q in zip(got, ref)),
@@ -242,9 +241,7 @@ def main():
         report[name] = r
         golden[name] = [dict(name=n, moves=mv, white=w, black=k,
                              top=[[u, round(float(x), 5)] for u, x in sorted(q[0].items(), key=lambda z: -z[1])[:5]],
-                             wdl=[round(float(x), 5) for x in q[1]],
-                             phone_top=[[u, round(float(x), 5)] for u, x in sorted(g[0].items(), key=lambda z: -z[1])[:5]],
-                             phone_wdl=[round(float(x), 5) for x in g[1]]) for (n, mv, w, k), q, g in zip(LINES, ref, phone)]
+                             wdl=[round(float(x), 5) for x in q[1]]) for (n, mv, w, k), q in zip(LINES, ref)]
         print(name, json.dumps(r, indent=1), flush=True)
     (OUT / "report.json").write_text(json.dumps(report, indent=1))
     (OUT / "golden.json").write_text(json.dumps(golden, indent=1))

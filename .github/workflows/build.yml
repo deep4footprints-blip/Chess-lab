@@ -16,7 +16,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
 
       - id: nets
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: models
           key: nets-${{ hashFiles('tools/models/export.py', 'tools/models/requirements.txt') }}
@@ -32,15 +32,22 @@ jobs:
           python tools/models/export.py models
           curl -sSLf -o /tmp/chess.csv https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2024/2024-10-01/chess.csv
           python tools/models/evaluate.py models /tmp/chess.csv 2500
+      - if: steps.nets.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: models, key: "${{ steps.nets.outputs.cache-primary-key }}" }
       - run: |
           mkdir -p app/src/main/assets/models app/src/test/resources
           cp models/*.onnx app/src/main/assets/models/; cp models/golden.json app/src/test/resources/
 
-      - uses: actions/cache@v4
+      - id: sf
+        uses: actions/cache/restore@v4
         with:
           path: build-stockfish
           key: sf-${{ env.STOCKFISH_TAG }}-${{ hashFiles('tools/build-stockfish.sh') }}
       - run: tools/build-stockfish.sh arm64-v8a && tools/build-stockfish.sh x86_64
+      - if: steps.sf.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: build-stockfish, key: "${{ steps.sf.outputs.cache-primary-key }}" }
 
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.14.3 }

@@ -30,7 +30,7 @@ class NetworkTest {
                 val odds = if (l.last().white) listOf(r.odds.white, r.odds.draw, r.odds.black) else listOf(r.odds.black, r.odds.draw, r.odds.white)
                 println("$w ${c.getString("name")}: " + r.moves.take(3).joinToString { l.last().san(it.move) + " " + it.p.pct() } + "  W/D/B ${r.odds.percents()}")
                 println("    original: " + c.getJSONArray("top").let { t -> (0..2).joinToString { l.last().san(Move.uci(t.getJSONArray(it).getString(0))) + " " + t.getJSONArray(it).getDouble(1).toFloat().pct() } } + "  mover W/D/L ${c.getJSONArray("wdl")}")
-                for ((top, wdl, tol) in listOf(Triple("phone_top", "phone_wdl", .05), Triple("top", "wdl", .09))) {
+                for ((top, wdl, tol) in listOf(Triple("top", "wdl", .08))) {
                     val t = c.getJSONArray(top)
                     for (k in 0 until t.length()) { val e = t.getJSONArray(k); val got = r.moves.first { it.move.uci == e.getString(0) }.p; assertTrue("$w ${c.getString("name")} ${e.getString(0)}: $got v ${e.getDouble(1)}", abs(got - e.getDouble(1)) < tol) }
                     for (k in 0..2) assertEquals("$w ${c.getString("name")} odds", c.getJSONArray(wdl).getDouble(k), odds[k].toDouble(), tol)

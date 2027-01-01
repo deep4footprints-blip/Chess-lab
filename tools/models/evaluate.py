@@ -26,7 +26,7 @@ d = np.array([(w - k) / 400 for _, w, k in items])
 for tag, path, feedf, idx in (("players_int8", out / "players.onnx", maia_inputs, maia_index),
                               ("players_fp32", TMP / "players-fp32.onnx", maia_inputs, maia_index),
                               ("masters_int8", out / "masters.onnx", dsc_inputs, dsc_index)):
-    P, V = run(session(path), feedf(items)); t1 = t3 = 0; W = []
+    P, V = run(session(path), feedf(items), 1); t1 = t3 = 0; W = []
     for i, (b, _, _) in enumerate(items):
         p, v = read(b, P[i], V[i], idx); o = sorted(p, key=p.get, reverse=True)
         t1 += o[0] == played[i]; t3 += played[i] in o[:3]; W.append(v if b.turn else v[::-1])
