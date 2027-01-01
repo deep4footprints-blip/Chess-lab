@@ -241,7 +241,7 @@ private fun Who(who: Who, g: Game, pick: (Who) -> Unit) = Column(Modifier.paddin
     T("Predict as", Modifier.padding(bottom = 6.dp), 12.sp, Ink.soft)
     Row(Modifier.fillMaxWidth().border(1.dp, Ink.line, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp))) {
         Option("These players", listOfNotNull(g.white.rating, g.black.rating).let { if (it.size == 2) "${it[0]} v ${it[1]}" else "rating unknown" }, who == Who.PLAYERS) { pick(Who.PLAYERS) }
-        Option("Two grandmasters", "as on the broadcast", who == Who.MASTERS) { pick(Who.MASTERS) }
+        Option("Two grandmasters", "broadcast style", who == Who.MASTERS) { pick(Who.MASTERS) }
     }
 }
 

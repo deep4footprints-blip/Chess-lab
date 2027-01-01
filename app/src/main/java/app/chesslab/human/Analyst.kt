@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.nio.channels.FileChannel
 import java.util.concurrent.ConcurrentHashMap
 
@@ -46,14 +47,14 @@ class Analyst(private val context: Context) {
 
     private fun ask(who: Who, n: Node) = if (who == Who.MASTERS) Ask(n.line, GM, GM) else Ask(n.line, n.whiteElo, n.blackElo)
 
-    suspend fun read(who: Who, nodes: List<Node>): List<Reading> {
+    suspend fun read(who: Who, nodes: List<Node>): List<Reading> = withContext(Dispatchers.Default) {
         val missing = nodes.filter { !readings.containsKey(key(who, it)) }
         if (missing.isNotEmpty()) lock.withLock {
             val n = open(who); val t = System.nanoTime()
             n.read(missing.map { ask(who, it) }).also { android.util.Log.i("chesslab", "$who: ${missing.size} positions in ${(System.nanoTime() - t) / 1_000_000} ms") }
         }
             .forEachIndexed { i, r -> readings[key(who, missing[i])] = r }
-        return nodes.map { readings.getValue(key(who, it)) }
+        nodes.map { readings.getValue(key(who, it)) }
     }
 
     fun cached(who: Who, n: Node): Reading? = readings[key(who, n)]
