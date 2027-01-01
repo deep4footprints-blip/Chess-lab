@@ -100,7 +100,8 @@ object Studies {
     /** The two most tempting wrong answers, no more than one pawn break among them. */
     private fun wrong(x: Insight, q: Ask, white: Boolean, seed: Int): List<Foil> {
         val f = x.foils.filter { it.white == (if (q == Ask.PLAN) white else !white) && it.attack == (q == Ask.PLAN) }; val (breaks, rest) = f.partition { " at once with " in it.name }
-        return (breaks.drop(if (breaks.isEmpty()) 0 else seed % breaks.size).take(1) + rest).take(2)
+        val first = breaks.drop(if (breaks.isEmpty()) 0 else seed % breaks.size).take(1); val sq = first.firstOrNull()?.name?.takeLast(2)
+        return (first + rest.filter { sq == null || sq !in it.name }).take(2) // not the same break twice
     }
 
     /** What is wrong with the answer that was picked. */

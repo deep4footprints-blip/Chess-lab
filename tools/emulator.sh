@@ -61,9 +61,10 @@ tap "The position is level"; sleep 1; shot 22-verdict-answer; tap "Next question
 for sq in d5 d6 e5 d4; do square $sq; sleep 1; done; shot 23-weak; tap "Check"; sleep 1; shot 24-weak-answer; tap "Next question"; sleep 1; shot 25-piece
 for sq in b1 c8 a8 a1 f1 b8 c3 f6 h8; do square $sq; done; sleep 1; shot 26-piece-answer
 tap "Next question" || tap "The full picture"; sleep 1; shot 27-plan
-adb shell input tap 540 1750; sleep 1; shot 28-plan-answer; tap "Show it on the board"; sleep 6; shot 29-plan-line; sleep 8
+adb shell input tap 540 1750; sleep 1; shot 28-plan-answer; down; tap "Show it on the board"; sleep 6; shot 29-plan-line; sleep 8
 tap "Next question" || tap "The full picture"; sleep 1; shot 30-defence; tap "Skip to the full picture"; sleep 1; shot 31-full
 for i in 2 3 4 5 6; do down; down; shot 31-full-$i; done
+tap "Show it on the board"; sleep 6; shot 31g-play; sleep 9; tap "best"; sleep 1; shot 31h-focus
 tap "Next position"; sleep 20; shot 32-next
 for i in 1 2 3 4; do tap "Skip to the full picture"; sleep 1; shot 33-full-$i; tap "See how you did" && break; tap "Next position"; sleep 18; done; sleep 1; shot 34-score
 tap "Back to summary"; sleep 1; tap "Explore"; sleep 6; down; tap "Explain this position"; sleep 20; shot 35-here; adb shell input keyevent 4; sleep 2; shot 36-back
