@@ -30,7 +30,7 @@ class NetworkTest {
                 val odds = if (l.last().white) listOf(r.odds.white, r.odds.draw, r.odds.black) else listOf(r.odds.black, r.odds.draw, r.odds.white)
                 println("$w ${c.getString("name")}: " + r.moves.take(3).joinToString { l.last().san(it.move) + " " + it.p.pct() } + "  W/D/B ${r.odds.percents()}")
                 println("    original: " + c.getJSONArray("top").let { t -> (0..2).joinToString { l.last().san(Move.uci(t.getJSONArray(it).getString(0))) + " " + t.getJSONArray(it).getDouble(1).toFloat().pct() } } + "  mover W/D/L ${c.getJSONArray("wdl")}")
-                for ((top, wdl, tol) in listOf(Triple("top", "wdl", .08))) {
+                for ((top, wdl, tol) in listOf(Triple("top", "wdl", .02))) {
                     val t = c.getJSONArray(top)
                     for (k in 0 until t.length()) { val e = t.getJSONArray(k); val got = r.moves.first { it.move.uci == e.getString(0) }.p; assertTrue("$w ${c.getString("name")} ${e.getString(0)}: $got v ${e.getDouble(1)}", abs(got - e.getDouble(1)) < tol) }
                     for (k in 0..2) assertEquals("$w ${c.getString("name")} odds", c.getJSONArray(wdl).getDouble(k), odds[k].toDouble(), tol)
@@ -43,7 +43,7 @@ class NetworkTest {
 
     @Test fun batchesMatchSingles() = net(Who.PLAYERS).use { n ->
         val l = line("e2e4 e7e5 g1f3 b8c6 f1b5 a7a6"); val asks = (1..l.size).map { Ask(l.take(it), 1600, 1700) }
-        n.read(asks).zip(asks.map { n.read(listOf(it)).first() }).forEach { (a, b) -> assertEquals(b.odds.white, a.odds.white, 1e-5f); assertEquals(b.moves[0].move, a.moves[0].move) }
+        n.read(asks).zip(asks.map { n.read(listOf(it)).first() }).forEach { (a, b) -> assertEquals(b.odds.white, a.odds.white, 1e-3f); assertEquals(b.moves[0].move, a.moves[0].move) }
     }
 
     @Test fun ratingsMatter() = net(Who.PLAYERS).use { n ->

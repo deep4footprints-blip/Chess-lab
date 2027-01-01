@@ -1,4 +1,4 @@
-"""Downloads the two human-move networks, exports them to ONNX, shrinks them to int8 and checks
+"""Downloads the two human-move networks, exports them to ONNX, stores their weights in 8 bits and checks
 that the small versions still say the same thing as the originals.
 
   players.onnx  Maia-3 79M   (CSSLab, AGPL-3.0)  human moves at a given Lichess rating
@@ -17,7 +17,6 @@ import onnxruntime as ort
 import torch
 import torch.nn.functional as F
 from huggingface_hub import hf_hub_download
-from onnxruntime.quantization import QuantType, quantize_dynamic
 from onnx import TensorProto, helper, numpy_helper
 from torch import nn
 
@@ -202,8 +201,8 @@ def board_of(moves):
 
 def store_small(src, dst):
     """Weights are kept as 8-bit numbers with one scale per column and turned back into ordinary floats when
-    the app loads the network; all arithmetic then runs at full precision. Same download size as int8
-    arithmetic, slower, but without its error."""
+    the app loads the network, so all arithmetic runs at full precision. (8-bit arithmetic was tried: about 3x
+    faster, but it moved win chances by up to 5 points for players.onnx and 15 for masters.onnx.)"""
     g = onnx.load(str(src)); keep = []
     nodes = []
     for t in g.graph.initializer:
@@ -244,13 +243,7 @@ def main():
                               output_names=["policy", "wdl"], opset_version=17, do_constant_folding=True,
                               dynamic_axes={k: {0: "n"} for k in names + ["policy", "wdl"]}, dynamo=False)
         small = OUT / f"{name}.onnx"
-        if name == "players":
-            # 8-bit arithmetic: about 4x faster and within a point of the original. Unsigned weights, because with
-            # signed ones x86 chips without VNNI overflow inside the multiply and the answers fall apart.
-            quantize_dynamic(str(big), str(small), op_types_to_quantize=["MatMul"], per_channel=True,
-                             weight_type=QuantType.QUInt8, extra_options={"MatMulConstBOnly": True})
-        else:
-            store_small(big, small)  # 8-bit arithmetic moved this one's win chances by up to 15 points
+        store_small(big, small)
         r = dict(source_sha256=h, mb_fp32=big.stat().st_size / 1e6, mb_phone=small.stat().st_size / 1e6, sha256=sha(small))
         for tag, path in (("fp32", big), ("phone", small)):
             s = session(path); P, V = run(s, feed, 1)
@@ -262,7 +255,7 @@ def main():
             one = {k: v[2:3] for k, v in feed.items()}; s.run(None, one); t = time.time()
             for _ in range(5): s.run(None, one)
             r[tag]["ms"] = (time.time() - t) * 200
-        assert r["phone"]["max_wdl_diff"] < (0.05 if name == "players" else 0.02) and r["phone"]["same_top"] >= len(items) - 1, r
+        assert r["phone"]["max_wdl_diff"] < 0.02 and r["phone"]["same_top"] >= len(items) - 1, r
         report[name] = r
         golden[name] = [dict(name=n, moves=mv, white=w, black=k,
                              top=[[u, round(float(x), 5)] for u, x in sorted(q[0].items(), key=lambda z: -z[1])[:5]],

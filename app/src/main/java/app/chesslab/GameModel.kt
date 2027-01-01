@@ -69,7 +69,7 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
                 track.value = emptyMap()
                 val todo = game.positions.indices.filter { game.positions[it].end == End.NONE }
                 try {
-                    for (chunk in todo.chunked(4)) {
+                    for (chunk in todo.chunked(2)) {
                         val r = lab.analyst.read(w, chunk.map { node(Spot(it)) })
                         track.value = track.value + chunk.zip(r)
                     }

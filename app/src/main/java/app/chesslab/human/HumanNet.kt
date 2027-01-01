@@ -91,10 +91,7 @@ class HumanNet(val who: Who, model: ByteBuffer, threads: Int) : AutoCloseable {
         env.createSession(model, o)
     }
 
-    /** One position at a time: 8-bit maths scales itself to each batch, so mixing positions would nudge the answers. */
-    fun read(asks: List<Ask>): List<Reading> = asks.flatMap { run(listOf(it)) }
-
-    private fun run(asks: List<Ask>): List<Reading> {
+    fun read(asks: List<Ask>): List<Reading> {
         val n = asks.size; val dim = if (who == Who.PLAYERS) Encoding.MAIA else Encoding.DSC
         val x = FloatArray(n * 64 * dim); val self = FloatArray(n); val opp = FloatArray(n); val ctx = LongArray(n * 4)
         asks.forEachIndexed { i, a ->

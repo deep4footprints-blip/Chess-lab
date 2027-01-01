@@ -11,7 +11,7 @@ Chess Lab is distributed as a whole under the GNU Affero General Public License 
 | cburnett pieces by Colin M.L. Burnett | Board | GPL-2.0-or-later |
 | Inter, Instrument Serif | Type | SIL OFL 1.1 |
 
-Changes to the networks: converted to ONNX and stored with 8-bit weights. `tools/models/export.py` does this and compares the result with the original.
+Changes to the networks: converted to ONNX and stored with 8-bit weights that are expanded again when loaded. `tools/models/export.py` does this and compares the result with the original.
 
 Both networks use the Chessformer design: Monroe, Eilender, Chalmers, Tang and Anderson, *Chessformer: A Unified Architecture for Chess Modeling*, ICLR 2026 ([arXiv 2605.19091](https://arxiv.org/abs/2605.19091)).
 The idea of showing a player's likely next move with its chance comes from Vidit Gujrathi's Kibitz and the FIDE Predictor. Chess Lab is not connected to either.
