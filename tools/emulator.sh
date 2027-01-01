@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Opens a real Lichess game in the real app and photographs each step.
 set -x
-adb shell settings put global hide_error_dialogs 1
+adb logcat -G 16M; adb shell settings put global hide_error_dialogs 1
 mkdir -p shots; P=app.chesslab.debug
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 # Taps the first thing on screen whose text or description contains $1, looking a few times
@@ -12,7 +12,7 @@ tap() {
 import re,sys
 x=open('/tmp/u.xml',encoding='utf8').read()
 for n in re.findall(r'<node [^>]*>',x):
-    if any(sys.argv[1].lower() in v.lower() for v in re.findall(r'(?:text|content-desc)="([^"]*)"',n)):
+    if any((v.startswith(sys.argv[1][1:]) and '?' not in v and len(v)<48) if sys.argv[1][0]=='^' else sys.argv[1].lower() in v.lower() for v in re.findall(r'(?:text|content-desc)="([^"]*)"',n)):
         a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',n)[1])));print((a[0]+a[2])//2,(a[1]+a[3])//2);break
 PY
     [ -s /tmp/xy ] && { adb shell input tap $(cat /tmp/xy); return; }
@@ -26,7 +26,7 @@ open thibault; sleep 15; shot 02-username
 open "https://lichess.org/${GAME:-4dH72B3d}"; sleep 4; shot 03-summary-loading
 sleep 60; shot 04-summary; adb shell input swipe 540 1900 540 700 400; sleep 2; shot 05-summary-more; adb shell dumpsys meminfo $P | grep "TOTAL PSS" > shots/mem.txt
 tap "Review guide"; sleep 1; shot 06-running; sleep 5; shot 07-your-move; tap "Hint"; sleep 1; shot 08-hint
-tap "Show me"; sleep 2; shot 09-why; tap "It "; sleep 2; shot 10-answer
+tap "Show me"; sleep 2; shot 09-why; tap "^It "; sleep 2; shot 10-answer
 adb shell input swipe 540 2000 540 1500 300; sleep 1; shot 11-answer-more; tap "Play the right line"; sleep 4; shot 12-line
 tap "Next moment"; sleep 6
 # Play the game's own move, which is the mistake. The app's log says which position this is.
@@ -40,9 +40,10 @@ for s in (m[:2],m[2:4]): print(int(a+(ord(s[0])-97+.5)*q),int(t+(8-int(s[1])+.5)
 PY
 while read -r X Y; do adb shell input tap $X $Y </dev/null; sleep 1; done < /tmp/mv
 sleep 4; shot 13-missed
-tap "Try again"; sleep 1; for i in $(seq 1 9); do tap "Show me"; sleep 2; tap "It "; sleep 2; tap "See how you did" ; tap "Next moment"; sleep 5; done; shot 14-done
+tap "Try again"; sleep 1; shot 13b-again
+for i in 2 3 4 5 6 7; do tap "Show me"; sleep 2; [ $i = 3 ] && shot 13c-why; tap "^It "; sleep 2; [ $i = 3 ] && shot 13d-answer; if [ $i = 7 ]; then tap "See how you did"; else tap "Next moment"; fi; sleep 4; done; shot 14-done
 tap "Back to summary"; sleep 1; tap "Explore"; sleep 8; shot 15-explore
 for i in 1 2 3 4; do tap "›"; done; sleep 6; shot 16-explore-move; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
 open "https://lichess.org/${GAME:-4dH72B3d}"; sleep 5; shot 17-reopened
-adb logcat -d | grep -iE "AndroidRuntime|FATAL|chesslab|onnx" | tail -400 > shots/log.txt
+adb logcat -d | grep -iE "AndroidRuntime|FATAL|chesslab|onnx" | tail -3000 > shots/log.txt
 exit 0

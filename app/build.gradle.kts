@@ -11,8 +11,8 @@ android {
         applicationId = "app.chesslab"
         minSdk = 26
         targetSdk = 34
-        versionCode = 100
-        versionName = "2.0"
+        versionCode = 101
+        versionName = "2.1"
     }
     signingConfigs {
         // NOT a secret: a fixed key in the repo so each build installs over the last one.

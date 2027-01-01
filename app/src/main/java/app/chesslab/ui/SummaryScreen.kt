@@ -88,8 +88,9 @@ private fun Header(g: Game) = Column(Modifier.padding(horizontal = 16.dp).paddin
         val score = when (g.result) { "1–0" -> if (w) "1" else "0"; "0–1" -> if (w) "0" else "1"; "½–½" -> "½"; else -> "" }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(11.dp).height(11.dp).background(if (w) Ink.winWhite else Ink.winBlack).border(1.dp, Ink.mute))
-            T(p.name, Modifier.padding(start = 10.dp).weight(1f, false), 26.sp, lines = 1, family = Serif)
-            T("${p.rating ?: ""}", Modifier.padding(start = 8.dp).weight(.4f), 13.sp, Ink.mute)
+            Row(Modifier.weight(1f).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(p.name, Modifier.weight(1f, false), 26.sp, lines = 1, family = Serif); T("${p.rating ?: ""}", Modifier.padding(start = 8.dp), 13.sp, Ink.mute)
+            }
             T(score, size = 26.sp, family = Serif, color = if (score == "1") Ink.gold else Ink.text)
         }
     }

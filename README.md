@@ -7,9 +7,16 @@ Open one of your Lichess games and see, at every move, what a human would probab
 - **Win chances** for White, a draw and Black, from a network trained on human games.
 - **The three most likely moves**, each with its chance, what the win chances become after it, and how people would carry on.
 - **Your own lines:** tap a move or drag a piece, or let the likely moves play out.
-- **Predict as** the two players (by their Lichess ratings) or two grandmasters.
+- **Predict as** two grandmasters (the default) or the two players, by their Lichess ratings.
+- **Summary** when a game opens: what happened, where it turned, accuracy, mistakes, thinking time.
+- **Review guide:** fast-forwards to each critical moment of both sides. You play the move you think was right, then say what it does, then see the answer with the line that proves it.
+- **Move sounds**, made from scratch by `tools/sounds/make.py`.
 
-Nothing in those numbers comes from a chess engine. Stockfish can be shown beside them and switched off.
+No move chance or win chance comes from a chess engine. Stockfish has two other jobs: it can be shown beside them (and switched off), and it is the referee in the review, deciding which move was right.
+
+## How the review works
+
+Stockfish looks at every position, then longer at the costliest ones (a move that gives away 7 or more points of winning chance on Lichess's published curve). Up to eight are kept, shared between both sides, including hard moves that a player found. Reasons come from `review/Why.kt`, which plays the engine's line out and states only what it can see there: mate, material won once captures settle, a threat and what it would win, a piece under attack, a square now covered. If nothing can be shown, the guide does not ask for a reason. Accuracy follows Lichess's published formula, but with shorter thinking, so it can differ from Lichess by a few points.
 
 ## How the numbers are made
 

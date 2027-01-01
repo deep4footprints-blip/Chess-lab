@@ -140,9 +140,9 @@ object Why {
             if (bad.net <= -1 && h.net - bad.net >= 1 && h.net >= -1 && mate(best, w) == null) out += Reason(Kind.SAFE, "$san avoids a loss. The game move gives away ${goods(bad.lost, bad.won)}.")
         }
         // The reply that punishes the game move no longer works, because its square is now covered.
-        if (stop == null && punish != null && cost >= 7 && !p.play(played.moves[0]).isCapture(punish) && p.attackers(punish.to, w).isEmpty() && n.attackers(punish.to, w).isNotEmpty())
+        if (stop == null && h.net < 1 && punish != null && cost >= 7 && !p.play(played.moves[0]).isCapture(punish) && p.attackers(punish.to, w).isEmpty() && n.attackers(punish.to, w).isNotEmpty())
             out += Reason(Kind.STOP, "$san guards ${sqName(punish.to)} and keeps out ${line(p.play(played.moves[0]), listOf(punish))}, the reply that makes ${p.san(played.moves[0])} a mistake.")
-        val checks = best.moves.take(7).let { l -> var q = p; l.filterIndexed { i, x -> q = q.play(x); i % 2 == 0 && !q.inCheck }.isEmpty() && l.size >= 5 }
+        val checks = best.moves.take(7).let { l -> var q = p; l.filterIndexed { i, x -> q = q.play(x); i % 2 == 0 && !q.inCheck }.isEmpty() && l.size >= 4 }
         if (checks && best.score.cp != null && abs(best.score.cp) <= 20) out += Reason(Kind.DRAW, "$san forces a draw by perpetual check: ${line(p, best.moves.take(5))}.")
         val own = (0..63).filter { n[it] == (if (w) P else -P) && passed(n, it) }
         if (me == P && m.to in own) out += Reason(Kind.PAWN, if (p[m.from] != 0 && passed(p, m.from)) "$san pushes the passed pawn. No enemy pawn can stop it any more." else "$san creates a passed pawn on ${sqName(m.to)}.")
