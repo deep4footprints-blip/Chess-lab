@@ -15,6 +15,15 @@ import app.chesslab.human.Reading
 import app.chesslab.human.View
 import app.chesslab.human.Who
 import app.chesslab.human.then
+import app.chesslab.insight.Answer
+import app.chesslab.insight.Ask
+import app.chesslab.insight.Focus
+import app.chesslab.insight.Insight
+import app.chesslab.insight.Masters
+import app.chesslab.insight.Plan
+import app.chesslab.insight.Reader
+import app.chesslab.insight.Studies
+import app.chesslab.insight.Study
 import app.chesslab.lichess.Game
 import app.chesslab.review.Kind
 import app.chesslab.review.Review
@@ -25,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -58,6 +68,12 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
     val guide = MutableStateFlow<Guide?>(null)
     val compare = MutableStateFlow<Map<Int, Compare>>(emptyMap())
     val sound = MutableStateFlow(lab.store.sound)
+    /** The position exercise, or null before it is opened. */
+    val study = MutableStateFlow<Study?>(null)
+    /** Game positions worth reading, once the review has found them. */
+    val stops = MutableStateFlow<List<Int>>(emptyList())
+    /** A reading of one position asked for from Explore. */
+    val reading = MutableStateFlow<Study?>(null)
     val error = MutableStateFlow<String?>(null)
     val playing = MutableStateFlow(false)
     val showEngine = MutableStateFlow(lab.store.engine)
@@ -88,7 +104,8 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            combine(spot, who) { s, w -> s to w }.collectLatest { (s, w) ->
+            combine(spot, who, page) { s, w, g -> Triple(s, w, g) }.collectLatest { (s, w, g) ->
+                if (g != Page.EXPLORE) return@collectLatest // the other pages do not show it, and it would slow them down
                 if (position(s).end != End.NONE) { view.value = null; return@collectLatest }
                 try { lab.analyst.view(w, node(s)).collect { view.value = s to it } }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -106,6 +123,7 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
             val r = withContext(Dispatchers.IO) { lab.store.review(game) }
                 ?: Reviewer(lab.stockfish).review(game) { progress.value = it }?.also { withContext(Dispatchers.IO) { lab.store.keep(game, it) } }
             progress.value = if (r == null) -1f else 1f; review.value = r
+            if (r != null) stops.value = withContext(Dispatchers.Default) { Studies.stops(game, r.scores) }
             android.util.Log.i("chesslab", "review of ${game.moves.size} moves in ${(System.nanoTime() - t) / 1_000_000} ms")
             // The comparison needs the grandmaster network; wait until it has read the game.
             tracks.first { (it[Who.MASTERS]?.size ?: 0) >= open.size }
@@ -113,6 +131,7 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
                 val right = odds(m.ply, m.best); val played = odds(m.ply, m.played)
                 if (right != null && played != null) compare.value = compare.value + (m.ply to Compare(right, played))
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { }
+            stops.value.firstOrNull()?.let { understand(Spot(it)) } // so the first one is ready when it is opened
         }
         viewModelScope.launch {
             combine(view, showEngine) { v, on -> v.takeIf { on && it?.second?.top?.isNotEmpty() == true }?.let { it.first to it.second.top.map { c -> c.move } } }
@@ -177,6 +196,92 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
     fun explore(ply: Int? = null) { stop(); if (ply != null) spot.value = Spot(ply); page.value = Page.EXPLORE }
     /** Leaves any side line behind, so that Explore opens on the game itself. */
     fun summary() { back(); page.value = Page.SUMMARY }
+
+    // ---- reading positions
+
+    private val insights = HashMap<Spot, kotlinx.coroutines.Deferred<Insight?>>()
+
+    /** Works a position out once and remembers it. */
+    private fun understand(s: Spot): kotlinx.coroutines.Deferred<Insight?> = insights.getOrPut(s) {
+        viewModelScope.async {
+            val t = System.nanoTime()
+            try {
+                withContext(Dispatchers.Default) {
+                    Reader(lab.stockfish, lab.stockfish, Masters { lines -> lab.analyst.read(Who.MASTERS, lines.map { Node(it, "r${it.size}@" + it.takeLast(8).joinToString("|") { p -> p.fen() }, we, be) }) }).read(game.positions.take(s.ply) + s.branch.runningFold(game.positions[s.ply]) { p, m -> p.play(m) })
+                }.also { android.util.Log.i("chesslab", "read a position in ${(System.nanoTime() - t) / 1_000_000} ms: ${it?.headline}") }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Throwable) { android.util.Log.e("chesslab", "reading failed", e); insights.remove(s); null }
+        }
+    }
+
+    fun startStudy(at: Int? = null, again: Boolean = false) {
+        val list = stops.value; if (list.isEmpty()) return
+        page.value = Page.READ; val old = study.value
+        if (old != null && !again && !old.over && (at == null || at == old.at)) { stop(); spot.value = Spot(old.ply); return }
+        stopAt(Study(list, at ?: 0, results = if (again || old?.over == true) emptyMap() else old?.results.orEmpty()))
+    }
+
+    private fun stopAt(s: Study) {
+        stop(); show(Spot(s.ply)); study.value = s
+        viewModelScope.launch {
+            val x = understand(Spot(s.ply)).await()
+            study.update { if (it?.ply == s.ply && it.insight == null) it.copy(insight = x, failed = x == null, asks = if (x == null) emptyList() else Studies.asks(x, game.positions[s.ply].white)) else it }
+            s.stops.getOrNull(s.at + 1)?.let { understand(Spot(it)) }
+        }
+    }
+
+    /** Taps on the board while a question wants squares. */
+    fun touch(sq: Int) {
+        val s = study.value ?: return; if (s.answer != null) return; val p = game.positions[s.ply]
+        when (s.ask) {
+            Ask.WEAK -> study.value = s.copy(marks = if (sq in s.marks) s.marks - sq else if (s.marks.size < 6) s.marks + sq else s.marks)
+            Ask.PIECE -> if (p[sq] != 0 && (p[sq] > 0) == p.white && kotlin.math.abs(p[sq]) in 2..4) reply(Studies.judge(s.insight!!, Ask.PIECE, p.white, marks = setOf(sq)))
+            else -> {}
+        }
+    }
+
+    fun say(level: Int? = null, choice: String? = null) {
+        val s = study.value ?: return; val q = s.ask ?: return; if (s.answer != null || s.insight == null) return
+        reply(Studies.judge(s.insight, q, game.positions[s.ply].white, level, s.marks, choice))
+    }
+
+    private fun reply(a: Answer) {
+        val s = study.value ?: return; val q = s.ask ?: return
+        lab.sounds.play(if (a.right) Sound.RIGHT else Sound.WRONG); lab.store.mark(q, a.right)
+        study.value = s.copy(answer = a, results = s.results + (s.at to s.results[s.at].orEmpty() + (q to a.right)))
+    }
+
+    fun nextAsk() { stop(); study.value?.let { s -> spot.value = Spot(s.ply); study.value = s.copy(step = s.step + 1, marks = emptySet(), answer = null, focus = null) } }
+    /** Goes straight to the full reading. */
+    fun tellAll() { study.value?.let { s -> study.value = s.copy(step = s.asks.size, marks = emptySet(), answer = null, focus = null) } }
+    fun nextStop() { val s = study.value ?: return; if (s.at + 1 < s.stops.size) stopAt(Study(s.stops, s.at + 1, results = s.results)) else { stop(); study.value = s.copy(over = true) } }
+
+    /** Reads whatever is on the board in Explore. */
+    fun readHere() {
+        val s = spot.value; stop(); page.value = Page.HERE; reading.value = Study(listOf(s.ply), 0)
+        viewModelScope.launch { val x = understand(s).await(); if (spot.value.ply == s.ply && page.value == Page.HERE) reading.update { it?.copy(insight = x, failed = x == null) } }
+        here = s
+    }
+    private var here = Spot(0)
+    fun leaveReading() { stop(); spot.value = here; page.value = Page.EXPLORE }
+
+    fun focus(f: Focus) {
+        stop(); val base = if (page.value == Page.HERE) here else Spot(study.value?.ply ?: return); spot.value = base
+        (if (page.value == Page.HERE) reading else study).update { it?.copy(focus = if (it.focus?.id == f.id) null else f) }
+    }
+
+    /** Shows on the board how a plan is carried out. */
+    fun playPlan(x: Plan) {
+        val base = if (page.value == Page.HERE) here else Spot(study.value?.ply ?: return); stop(); playing.value = true
+        (if (page.value == Page.HERE) reading else study).update { it?.copy(focus = null) }
+        auto = viewModelScope.launch {
+            spot.value = base; delay(450)
+            for (m in x.line) { show(spot.value.let { it.copy(branch = it.branch + m) }); delay(850) }
+            delay(900); playing.value = false
+        }
+    }
+
+    fun skill(q: Ask) = lab.store.skill(q)
 
     // ---- the review guide
 
@@ -263,4 +368,4 @@ class GameModel(app: Application, val game: Game) : AndroidViewModel(app) {
     fun revisit(i: Int) { val g = guide.value ?: return; guide.value = Guide(g.moments, i, Stage.RUNNING, g.results); run() }
 }
 
-enum class Page { SUMMARY, EXPLORE, GUIDE }
+enum class Page { SUMMARY, EXPLORE, GUIDE, /** The position exercise. */ READ, /** A reading of the position on the board in Explore. */ HERE }

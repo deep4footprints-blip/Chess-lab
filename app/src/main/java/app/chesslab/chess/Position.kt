@@ -83,6 +83,12 @@ class Position private constructor(
     /** The same position with the other side to move: what would they do if nothing were done about it? */
     fun pass(): Position? = if (inCheck) null else Position(b, !white, castling, -1, halfmove + 1, fullmove + if (white) 0 else 1)
 
+    /** The same position with some pieces taken off the board. Check [valid] before using it. */
+    fun without(squares: List<Int>): Position { val n = b.copyOf(); for (s in squares) n[s] = 0; return Position(n, white, castling, -1, halfmove, fullmove) }
+
+    /** A legal position to have: the side that just moved has not left its king in check, and play is not over. */
+    val valid: Boolean get() = !attacked(king(!white), white) && legalMoves.isNotEmpty()
+
     private fun pseudo(): List<Move> {
         val out = ArrayList<Move>(48); val sg = if (white) 1 else -1
         for (s in 0..63) {

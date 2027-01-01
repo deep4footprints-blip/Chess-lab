@@ -57,14 +57,15 @@ object Why {
 
     /**
      * Material change for [white] along a line. A moment counts as settled when no capture is hanging in the
-     * air: the last move took nothing, or the next one takes nothing. Returns the earliest settled moment from
+     * air: the last move took nothing, or the next one takes nothing. A check can hide a capture still to come,
+     * so a position in check does not count either. Returns the earliest settled moment from
      * which at least three quarters of the final gain (or loss) is there to stay.
      */
     fun haul(from: Position, moves: List<Move>, white: Boolean, limit: Int = 12): Haul {
         val ps = arrayListOf(from); val caps = ArrayList<Boolean>()
         for (m in moves.take(limit)) { val p = ps.last(); if (m !in p.legalMoves) break; caps += p.isCapture(m); ps += p.play(m) }
         val base = balance(from, white)
-        val settled = (1 until ps.size).filter { k -> !caps[k - 1] || (k < caps.size && !caps[k]) || ps[k].legalMoves.isEmpty() }
+        val settled = (1 until ps.size).filter { k -> (!caps[k - 1] || (k < caps.size && !caps[k] && !ps[k].inCheck)) || ps[k].legalMoves.isEmpty() }
         if (settled.isEmpty()) return Haul(0, emptyList(), emptyList(), 0)
         val d = settled.associateWith { balance(ps[it], white) - base }; val end = d.getValue(settled.last())
         val at = if (end == 0) settled.last() else settled.first { k -> settled.filter { it >= k }.all { j -> if (end > 0) 4 * d.getValue(j) >= 3 * end else 4 * d.getValue(j) <= 3 * end } }

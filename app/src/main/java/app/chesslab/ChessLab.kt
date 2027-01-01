@@ -3,6 +3,7 @@ package app.chesslab
 import android.app.Application
 import android.content.Context
 import app.chesslab.engine.Stockfish
+import app.chesslab.insight.Ask
 import app.chesslab.human.Analyst
 import app.chesslab.lichess.Game
 import app.chesslab.lichess.Lichess
@@ -29,6 +30,10 @@ class Store(private val c: Context) {
     var engine: Boolean get() = prefs.getBoolean("engine", true); set(v) { prefs.edit().putBoolean("engine", v).apply() }
 
     var sound: Boolean get() = prefs.getBoolean("sound", true); set(v) { prefs.edit().putBoolean("sound", v).apply() }
+
+    /** Right and asked, for each question of the position exercise, over all games. */
+    fun skill(q: Ask): Pair<Int, Int> = prefs.getInt("read-${q.name}-right", 0) to prefs.getInt("read-${q.name}-asked", 0)
+    fun mark(q: Ask, right: Boolean) { val (a, b) = skill(q); prefs.edit().putInt("read-${q.name}-right", a + if (right) 1 else 0).putInt("read-${q.name}-asked", b + 1).apply() }
 
     private val reviews = File(c.filesDir, "reviews").apply { mkdirs() }
     fun review(g: Game): Review? = File(reviews, g.id + ".json").takeIf { it.exists() }?.let { Reviewer.load(g, it.readText()) }

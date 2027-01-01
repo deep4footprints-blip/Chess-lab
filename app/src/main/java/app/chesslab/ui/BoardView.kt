@@ -56,8 +56,12 @@ private fun slot(p: Int) = abs(p) - 1 + if (p > 0) 0 else 6
 /** A likely move: the more likely, the thicker and brighter the arrow. */
 data class Arrow(val move: Move, val p: Float)
 
+/** A square pointed out to the reader. Filled ones were right, outlined ones were missed or are just being shown. */
+data class Mark(val sq: Int, val color: Color, val filled: Boolean)
+
 @Composable
-fun BoardView(pos: Position, last: Move?, flipped: Boolean, arrows: List<Arrow>, animate: Boolean, onMove: (Move) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, hint: Int = -1) {
+fun BoardView(pos: Position, last: Move?, flipped: Boolean, arrows: List<Arrow>, animate: Boolean, onMove: (Move) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, hint: Int = -1, marks: List<Mark> = emptyList(), onSquare: ((Int) -> Unit)? = null) {
+    val touch by rememberUpdatedState(onSquare)
     val live by rememberUpdatedState(enabled)
     val img: List<ImageBitmap> = PIECES.map { ImageBitmap.imageResource(it) }
     val tm = rememberTextMeasurer()
@@ -81,6 +85,7 @@ fun BoardView(pos: Position, last: Move?, flipped: Boolean, arrows: List<Arrow>,
             .pointerInput(flipped) {
                 detectTapGestures { o ->
                     val s = squareAt(o, size.width / 8f, flipped)
+                    touch?.let { if (s >= 0) it(s); return@detectTapGestures }
                     if (picked >= 0 && tryMove(picked, s)) picked = -1 else picked = if (mine(s) && s != picked) s else -1
                 }
             }
@@ -102,6 +107,7 @@ fun BoardView(pos: Position, last: Move?, flipped: Boolean, arrows: List<Arrow>,
         }
         for (s in 0..63) drawRect(if (((s and 7) + (s shr 3)) % 2 == 1) Ink.boardLight else Ink.boardDark, tl(s), Size(sq + 1, sq + 1))
         if (last != null) for (s in listOf(last.from, last.to)) drawRect(Ink.gold.copy(alpha = .38f), tl(s), Size(sq, sq))
+        for (k in marks) if (k.filled) drawRect(k.color.copy(alpha = .6f), tl(k.sq), Size(sq, sq))
         if (hint >= 0) drawRect(Ink.gold.copy(alpha = .75f), tl(hint) + Offset(sq * .04f, sq * .04f), Size(sq * .92f, sq * .92f), style = Stroke(sq * .08f))
         if (picked >= 0) drawRect(Ink.gold.copy(alpha = .6f), tl(picked), Size(sq, sq))
         if (pos.inCheck) (0..63).firstOrNull { pos[it] == if (pos.white) 6 else -6 }?.let { drawRect(Ink.bad.copy(alpha = .55f), tl(it), Size(sq, sq)) }
@@ -116,6 +122,7 @@ fun BoardView(pos: Position, last: Move?, flipped: Boolean, arrows: List<Arrow>,
             val p = pos[s]; if (p == 0 || (drag != null && s == picked)) continue
             if (last != null && s == last.to && slide.value < 1f) piece(p, tl(last.from) + (tl(s) - tl(last.from)) * slide.value) else piece(p, tl(s))
         }
+        for (k in marks) if (!k.filled) drawRect(k.color, tl(k.sq) + Offset(sq * .045f, sq * .045f), Size(sq * .91f, sq * .91f), style = Stroke(sq * .09f))
         if (picked < 0) for (a in arrows.asReversed()) arrow(mid(a.move.from), mid(a.move.to), a.p, sq)
         if (picked >= 0) for (t in pos.legalMoves.filter { it.from == picked }.map { it.to }.toSet())
             if (pos[t] == 0) drawCircle(Color.Black.copy(alpha = .32f), sq * .15f, mid(t)) else drawCircle(Color.Black.copy(alpha = .32f), sq * .44f, mid(t), style = Stroke(sq * .08f))

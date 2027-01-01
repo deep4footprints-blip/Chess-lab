@@ -78,11 +78,13 @@ internal fun numbered(from: Position, sans: List<String>): String {
 fun GameScreen(m: GameModel, flipAtStart: Boolean, onBack: () -> Unit) {
     var flipped by rememberSaveable { mutableStateOf(flipAtStart) }
     val page by m.page.collectAsStateWithLifecycle()
-    BackHandler { if (page == Page.SUMMARY) onBack() else if (page == Page.EXPLORE && m.spot.value.branch.isNotEmpty()) m.back() else m.summary() }
+    BackHandler { if (page == Page.SUMMARY) onBack() else if (page == Page.HERE) m.leaveReading() else if (page == Page.EXPLORE && m.spot.value.branch.isNotEmpty()) m.back() else m.summary() }
     when (page) {
         Page.SUMMARY -> SummaryScreen(m, onBack)
         Page.EXPLORE -> ExploreScreen(m, flipped) { flipped = !flipped }
         Page.GUIDE -> GuideScreen(m, flipped) { flipped = !flipped }
+        Page.READ -> StudyScreen(m, flipped) { flipped = !flipped }
+        Page.HERE -> HereScreen(m, flipped) { flipped = !flipped }
     }
 }
 
@@ -118,6 +120,7 @@ private fun ExploreScreen(m: GameModel, flipped: Boolean, flip: () -> Unit) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 28.dp)) {
             item { WinChances(g, view?.reading?.odds ?: Analyst.finished(pos), who) }
             item { Predictor(g, m, pos, spot, view?.top, view?.reading, engine, who, playing, error) }
+            item { Button("Explain this position", Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp), enabled = pos.end == End.NONE) { m.readHere() } }
             item { Who(who, g) { m.who.value = it } }
             item { Section("Win chances through the game", ""); Flow(g, track, spot.ply) { m.go(it) } }
             item { Called(g, track) }

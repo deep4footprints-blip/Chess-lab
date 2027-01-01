@@ -31,6 +31,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chesslab.GameModel
 import app.chesslab.Stage
 import app.chesslab.human.Who
+import app.chesslab.insight.Anatomy
+import app.chesslab.insight.Structures
 import app.chesslab.lichess.Game
 import app.chesslab.review.Review
 import app.chesslab.review.SideStats
@@ -51,6 +53,7 @@ fun SummaryScreen(m: GameModel, onBack: () -> Unit) {
     val g = m.game
     val tracks by m.tracks.collectAsStateWithLifecycle(); val gm = tracks[Who.MASTERS].orEmpty()
     val r by m.review.collectAsStateWithLifecycle(); val progress by m.progress.collectAsStateWithLifecycle(); val guide by m.guide.collectAsStateWithLifecycle()
+    val stops by m.stops.collectAsStateWithLifecycle(); val study by m.study.collectAsStateWithLifecycle()
     val read = gm.size.toFloat() / g.positions.count { it.legalMoves.isNotEmpty() }.coerceAtLeast(1)
     val ready = r != null && read >= 1f
     Column(Modifier.fillMaxSize().background(Ink.black)) {
@@ -71,12 +74,14 @@ fun SummaryScreen(m: GameModel, onBack: () -> Unit) {
             item { Section("Win chances, if grandmasters were playing", ""); Flow(g, gm, -1) { m.explore(it) } }
             item { Stats(g, r, called(g, gm, true), called(g, gm, false)) }
             r?.takeIf { it.moments.isNotEmpty() }?.let { v -> item { Moments(g, v) { m.explore(it) } } }
+            if (stops.isNotEmpty()) item { Stops(g, stops) { m.startStudy(it) } }
         }
         Rule()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button("Explore", Modifier.weight(1f)) { m.explore() }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button("Explore", Modifier.weight(.8f)) { m.explore() }
+            Button("Positions" + if (stops.isEmpty()) "" else " · ${stops.size}", Modifier.weight(1.1f), true, stops.isNotEmpty()) { m.startStudy() }
             val n = r?.moments?.size ?: 0; val on = guide != null && guide?.stage != Stage.DONE
-            Button(if (r == null) "Review guide" else if (n == 0) "Nothing to review" else if (on) "Continue guide" else "Review guide · $n", Modifier.weight(1.6f), true, n > 0) { m.startGuide() }
+            Button(if (r == null || n == 0) "Moves" else if (on) "Moves, resume" else "Moves · $n", Modifier.weight(1.1f), true, n > 0) { m.startGuide() }
         }
     }
 }
@@ -126,9 +131,23 @@ private fun Stats(g: Game, r: Review?, wc: Triple<Int, Int, Int>, bc: Triple<Int
     }
 }
 
+/** Quiet positions where the character of the game changed: the material for the position exercise. */
+@Composable
+private fun Stops(g: Game, stops: List<Int>, go: (Int) -> Unit) = Column {
+    Section("Positions to understand", "structure, weak points, plans")
+    stops.forEachIndexed { i, ply ->
+        val p = g.positions[ply]; val name = remember(ply) { Anatomy(p).let { a -> if (a.endgame) "Endgame" else Structures.of(a)?.name ?: "Free structure" } }
+        Rule(Modifier.padding(horizontal = 16.dp))
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Study this position", role = Role.Button) { go(i) }.heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("After " + Why.line(g.positions[ply - 1], listOf(g.moves[ply - 1])), Modifier.width(132.dp), 15.sp, weight = 500, lines = 1)
+            T(name, Modifier.weight(1f), 13.sp, Ink.soft, lines = 1, align = TextAlign.End)
+        }
+    }
+}
+
 @Composable
 private fun Moments(g: Game, r: Review, go: (Int) -> Unit) = Column {
-    Section("Critical moments", "answers are in the guide")
+    Section("Moves to find", "the review guide")
     for (k in r.moments) {
         val w = g.positions[k.ply].white
         Rule(Modifier.padding(horizontal = 16.dp))
