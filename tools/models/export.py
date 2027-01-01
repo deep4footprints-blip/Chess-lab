@@ -199,6 +199,7 @@ def board_of(moves):
 
 
 def main():
+    print(next((l for l in open("/proc/cpuinfo") if "model name" in l), ""), "vnni" in open("/proc/cpuinfo").read())
     report, golden = {}, {}
     items = [(board_of(m), w, b) for _, m, w, b in LINES]
     for name in ("players", "masters"):
@@ -221,8 +222,10 @@ def main():
                               output_names=["policy", "wdl"], opset_version=17, do_constant_folding=True,
                               dynamic_axes={k: {0: "n"} for k in names + ["policy", "wdl"]}, dynamo=False)
         small = OUT / f"{name}.onnx"
+        # Unsigned weights: with signed ones, x86 chips without VNNI overflow inside the multiply and the
+        # answers fall apart. Unsigned is exact on every chip, the phone's included.
         quantize_dynamic(str(big), str(small), op_types_to_quantize=["MatMul"], per_channel=True,
-                         weight_type=QuantType.QInt8, extra_options={"MatMulConstBOnly": True})
+                         weight_type=QuantType.QUInt8, extra_options={"MatMulConstBOnly": True})
         r = dict(source_sha256=h, mb_fp32=big.stat().st_size / 1e6, mb_int8=small.stat().st_size / 1e6, sha256=sha(small))
         for tag, path in (("fp32", big), ("int8", small)):
             s = session(path); P, V = run(s, feed)
@@ -235,6 +238,7 @@ def main():
             one = {k: v[2:3] for k, v in feed.items()}; s.run(None, one); t = time.time()
             for _ in range(5): s.run(None, one)
             r[tag]["ms"] = (time.time() - t) * 200
+        assert r["int8"]["max_wdl_diff"] < 0.08 and r["int8"]["same_top"] >= len(items) - 1, r
         report[name] = r
         golden[name] = [dict(name=n, moves=mv, white=w, black=k,
                              top=[[u, round(float(x), 5)] for u, x in sorted(q[0].items(), key=lambda z: -z[1])[:5]],
