@@ -91,7 +91,7 @@ def load_maia():
     p = hf_hub_download(spec.repo_id, spec.checkpoint_filename)
     ck = torch.load(p, map_location="cpu", weights_only=True)
     sd = ck.get("model_state_dict", ck.get("state_dict", ck)) if isinstance(ck, dict) else ck
-    sd = {k.replace("module.", "").replace("_orig_mod.", ""): v.float() for k, v in sd.items()}
+    sd = {k.replace("module.", "").replace("_orig_mod.", "").replace("smolgen", "gab"): v.float() for k, v in sd.items()}
     m = MAIA3Model(SimpleNamespace(**spec.config)).eval()
     print("maia load:", m.load_state_dict(sd, strict=True))
     return m, sha(p)
